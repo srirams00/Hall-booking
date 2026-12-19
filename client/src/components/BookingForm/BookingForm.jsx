@@ -2,7 +2,7 @@ import { useState } from 'react';
 import './BookingForm.css';
 import CustomAlert from '../CustomAlert/CustomAlert';
 
-const BookingForm = ({ hallName, selectedDate, selectedSlots, onClose, onSuccess, currentUser }) => {
+const BookingForm = ({ hallName, selectedDate, selectedSlots, onClose, onSuccess, staffProfile }) => {
   const [alertConfig, setAlertConfig] = useState({
     isOpen: false,
     title: "",
@@ -25,15 +25,15 @@ const BookingForm = ({ hallName, selectedDate, selectedSlots, onClose, onSuccess
   };
 
   // Form State
-  const [formData, setFormData] = useState({
-    staffName: '',
-    staffId: '',
-    department: '',
-    emailId: '',
-    phoneNumber: '',
+  const [formData, setFormData] = useState(() => ({
+    staffName: staffProfile?.displayName || '',
+    staffId: staffProfile?.staffId || '',
+    department: staffProfile?.department || '',
+    emailId: staffProfile?.email || '',
+    phoneNumber: staffProfile?.phoneNumber || '',
     eventTitle: '',
     expectedAudience: '',
-  });
+  }));
 
   const [errors, setErrors] = useState({});
 
@@ -159,25 +159,20 @@ const BookingForm = ({ hallName, selectedDate, selectedSlots, onClose, onSuccess
       bookingDate: new Date().toISOString(),
     };
 
-    // Console log the booking object
-    console.log('=== HALL BOOKING CONFIRMATION ===');
-    console.log(bookingObject);
-    console.log('================================');
 
     // Success message
-    const bookingId = Math.random().toString(36).substr(2, 9).toUpperCase();
     triggerAlert(
-      "Booking Confirmed",
-      `Booking confirmed successfully!\n\nBooking ID: ${bookingId}\n\nCheck console for booking details.`,
+      "Booking Request Submitted",
+      "Your request has been sent to the Manager for availability review. You can track its status from your dashboard.",
       "success",
       () => {
         // Reset form and close
         setFormData({
-          staffName: '',
-          staffId: '',
-          department: '',
-          emailId: '',
-          phoneNumber: '',
+          staffName: staffProfile?.displayName || '',
+          staffId: staffProfile?.staffId || '',
+          department: staffProfile?.department || '',
+          emailId: staffProfile?.email || '',
+          phoneNumber: staffProfile?.phoneNumber || '',
           eventTitle: '',
           expectedAudience: '',
         });
@@ -289,6 +284,7 @@ const BookingForm = ({ hallName, selectedDate, selectedSlots, onClose, onSuccess
                   onChange={handleInputChange}
                   onBlur={handleInputBlur}
                   placeholder="Enter Faculty full name"
+                  readOnly={Boolean(staffProfile?.staffId)}
                   className={`form-input-booking ${errors.staffName ? 'error' : ''}`}
                 />
                 {errors.staffName && <p className="error-message">{errors.staffName}</p>}
@@ -306,6 +302,7 @@ const BookingForm = ({ hallName, selectedDate, selectedSlots, onClose, onSuccess
                   onChange={handleInputChange}
                   onBlur={handleInputBlur}
                   placeholder="e.g., FAC-2026-001"
+                  readOnly={Boolean(staffProfile?.staffId)}
                   className={`form-input-booking ${errors.staffId ? 'error' : ''}`}
                 />
                 {errors.staffId && <p className="error-message">{errors.staffId}</p>}
@@ -323,6 +320,7 @@ const BookingForm = ({ hallName, selectedDate, selectedSlots, onClose, onSuccess
                   onChange={handleInputChange}
                   onBlur={handleInputBlur}
                   placeholder="e.g., Computer Science"
+                  readOnly={Boolean(staffProfile?.department)}
                   className={`form-input-booking ${errors.department ? 'error' : ''}`}
                 />
                 {errors.department && <p className="error-message">{errors.department}</p>}

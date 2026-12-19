@@ -3,7 +3,6 @@ import './Home.css';
 import Box from '../components/card-for-hall/box';
 import Availability from '../components/avalibility/Availability';
 import '../components/avalibility/Availability.css';
-
 import jubee from '../assets/halls/jubilee.JPG';
 import comAV from '../assets/halls/comAV.JPG';
 import lawley from '../assets/halls/lawley.JPG';
@@ -88,7 +87,7 @@ const getHallImage = (imageName) => {
     return imageName;
 };
 
-const Home = ({ onViewChange, onSubmitBooking, currentUser, bookings, halls = [] }) => {
+const Home = ({ onViewChange, onSubmitBooking, currentUser, currentRole, staffProfile, bookings, halls = [] }) => {
     const [selectedHall, setSelectedHall] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [showDropdown, setShowDropdown] = useState(false);
@@ -120,50 +119,48 @@ const Home = ({ onViewChange, onSubmitBooking, currentUser, bookings, halls = []
     return(
         <div className="home-page">
             <section className="hero">
-                <div className="hero-bg-image" style={{ backgroundImage: `url(${jubee})` }}></div>
-                <div className="hero-bg-overlay"></div>
-                
                 <div className="hero-content">
-                    <span className="badge">St. Joseph's campus</span>
-                    <h1 className="hero-title">
-                        Campus Resource & <br />
-                        <span>Hall Allocation Portal</span>
-                    </h1>
-                    <p className="hero-subtitle">
-                        Streamlined booking system for classrooms, auditoriums, and laboratories. 
-                        Request and manage campus venues with real-time availability tracking.
-                    </p>
+                    <div className="hero-copy">
+                        <span className="badge">St. Joseph's Campus</span>
+                        <h1 className="hero-title">
+                            Campus Resource &amp; <br />
+                            <span>Hall Allocation Portal</span>
+                        </h1>
+                        <p className="hero-subtitle">
+                            Streamlined booking system for classrooms, auditoriums, and laboratories.
+                            Request and manage campus venues with real-time availability tracking.
+                        </p>
 
-                    <div className="search-wrapper" ref={searchWrapperRef}>
-                        <div className="search-container">
-                            <input 
-                                type="text" 
-                                placeholder="Search for Auditorium, or Lab..." 
-                                className="search-input"
-                                value={searchQuery}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value);
-                                    setShowDropdown(true);
-                                }}
-                                onFocus={() => setShowDropdown(true)}
-                            />
-                            <button 
-                                className="search-button"
-                                onClick={() => {
-                                    if (filteredHalls.length > 0) {
-                                        const hall = filteredHalls[0];
-                                        setSelectedHall({
-                                            ...hall,
-                                            image: getHallImage(hall.image)
-                                        });
-                                        setSearchQuery('');
-                                        setShowDropdown(false);
-                                    }
-                                }}
-                            >
-                                Search
-                            </button>
-                        </div>
+                        <div className="search-wrapper" ref={searchWrapperRef}>
+                            <div className="search-container">
+                                <input
+                                    type="text"
+                                    placeholder="Search for Auditorium, or Lab..."
+                                    className="search-input"
+                                    value={searchQuery}
+                                    onChange={(e) => {
+                                        setSearchQuery(e.target.value);
+                                        setShowDropdown(true);
+                                    }}
+                                    onFocus={() => setShowDropdown(true)}
+                                />
+                                <button
+                                    className="search-button"
+                                    onClick={() => {
+                                        if (filteredHalls.length > 0) {
+                                            const hall = filteredHalls[0];
+                                            setSelectedHall({
+                                                ...hall,
+                                                image: getHallImage(hall.image)
+                                            });
+                                            setSearchQuery('');
+                                            setShowDropdown(false);
+                                        }
+                                    }}
+                                >
+                                    Search
+                                </button>
+                            </div>
                         {showDropdown && searchQuery.trim() !== '' && (
                             <div className="search-dropdown">
                                 {filteredHalls.length > 0 ? (
@@ -199,25 +196,24 @@ const Home = ({ onViewChange, onSubmitBooking, currentUser, bookings, halls = []
                                 )}
                             </div>
                         )}
+                        </div>
+
+                        <div className="stats">
+                            <div className="stat-card">
+                                <h3>{activeHalls.length}</h3>
+                                <p>Venues</p>
+                            </div>
+                        </div>
                     </div>
 
-                    <div className="stats">
-                        <div className="stat-card">
-                            <h3>{activeHalls.length}</h3>
-                            <p>Venues</p>
-                        </div>
+                    <div className="hero-visual">
+                        <img src={toulouse} alt="Toulouse Arena filled with event seating" />
                     </div>
                 </div>
             </section>
             
             <section className='hall'>
                 <div className="hall-container">
-                    <div className="hall-title">
-                        <h2>Campus Halls</h2>
-                        <p onClick={() => onViewChange && onViewChange("browse")} style={{ cursor: 'pointer', color: '#69b1ff', fontWeight: 'bold' }}>
-                            Browse all available halls →
-                        </p>
-                    </div> 
                     <div className="hall-filter">
                         <div className="filter-tabs">
                             <button className="tab-item active">Featured</button>
@@ -249,6 +245,8 @@ const Home = ({ onViewChange, onSubmitBooking, currentUser, bookings, halls = []
                   closeModal={() => setSelectedHall(null)}
                   onSubmitBooking={onSubmitBooking}
                   currentUser={currentUser}
+                  currentRole={currentRole}
+                  staffProfile={staffProfile}
                   onViewChange={onViewChange}
                   bookings={bookings}
                 />

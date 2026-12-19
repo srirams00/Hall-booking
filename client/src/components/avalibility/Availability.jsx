@@ -2,8 +2,13 @@ import "./Availability.css";
 import { useState, useEffect, useMemo } from "react";
 import BookingForm from "../BookingForm/BookingForm";
 import CustomAlert from "../CustomAlert/CustomAlert";
+import {
+  findApprovedConflict,
+  parseTimeToMinutes,
+  slotsOverlap,
+} from "../../utils/bookingWorkflow";
 
-const Availability = ({ hallData, closeModal, onSubmitBooking, currentUser, onViewChange, bookings = [] }) => {
+const Availability = ({ hallData, closeModal, onSubmitBooking, currentUser, currentRole, staffProfile, onViewChange, bookings = [] }) => {
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [nextDates, setNextDates] = useState([]);
@@ -64,32 +69,6 @@ const Availability = ({ hallData, closeModal, onSubmitBooking, currentUser, onVi
     setSelectedSlots([`${formattedFrom} - ${formattedTo}`]);
   }, [fromHour, fromMinute, fromAmpm, toHour, toMinute, toAmpm]);
 
-  // Helper: Parse "HH:MM AM/PM" or 24h "HH:MM" into total minutes from midnight
-  const parseTimeToMinutes = (timeStr) => {
-    if (!timeStr) return 0;
-    const cleaned = timeStr.trim();
-    
-    // Check 12-hour AM/PM format
-    const match12 = cleaned.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
-    if (match12) {
-      let hours = parseInt(match12[1], 10);
-      const minutes = parseInt(match12[2], 10);
-      const ampm = match12[3].toUpperCase();
-      if (ampm === 'PM' && hours < 12) hours += 12;
-      if (ampm === 'AM' && hours === 12) hours = 0;
-      return hours * 60 + minutes;
-    }
-    
-    // Check 24-hour format
-    const match24 = cleaned.match(/^(\d+):(\d+)$/);
-    if (match24) {
-      const hours = parseInt(match24[1], 10);
-      const minutes = parseInt(match24[2], 10);
-      return hours * 60 + minutes;
-    }
-    return 0;
-  };
-
   // Helper: Find conflicting booking (returns booking metadata or null)
   const getConflictingBooking = (date, fromTime, toTime) => {
     if (!fromTime || !toTime) return null;
@@ -120,32 +99,19 @@ const Availability = ({ hallData, closeModal, onSubmitBooking, currentUser, onVi
       }
     }
 
-    // 2. Check dynamic database bookings that are Approved
-    let conflict = null;
-    bookings.forEach((b) => {
-      if (
-        b.hallName.toLowerCase() === hallData.title.toLowerCase() &&
-        b.date === date &&
-        b.status === "Approved" &&
-        b.timeSlots
-      ) {
-        for (const slot of b.timeSlots) {
-          const parts = slot.split(" - ");
-          if (parts.length === 2) {
-            const sA = parseTimeToMinutes(parts[0]);
-            const eA = parseTimeToMinutes(parts[1]);
-            if (sA < endB && startB < eA) {
-              conflict = {
-                date: b.date,
-                timeRange: slot,
-                type: "Approved Booking"
-              };
-            }
-          }
-        }
-      }
-    });
-    return conflict;
+    const conflictingBooking = findApprovedConflict(
+      { hallName: hallData.title, date, timeSlots: [`${fromTime} - ${toTime}`] },
+      bookings
+    );
+    if (!conflictingBooking) return null;
+
+    return {
+      date: conflictingBooking.date,
+      timeRange: conflictingBooking.timeSlots.find((slot) =>
+        slotsOverlap(slot, `${fromTime} - ${toTime}`)
+      ),
+      type: "Approved Booking",
+    };
   };
 
   const handleDateSelect = (date) => {
@@ -175,6 +141,15 @@ const Availability = ({ hallData, closeModal, onSubmitBooking, currentUser, onVi
         "Conflict Detected",
         `Already a user has booked on this time and date.\n\nConflict Details:\nDate: ${conflict.date}\nTime Range: ${conflict.timeRange}`,
         "error"
+      );
+      return;
+    }
+
+    if (currentRole && currentRole !== "staff") {
+      triggerAlert(
+        "Staff Login Required",
+        "Only Department Staff accounts can submit hall booking requests.",
+        "warning"
       );
       return;
     }
@@ -348,7 +323,11 @@ const Availability = ({ hallData, closeModal, onSubmitBooking, currentUser, onVi
               onClick={handleContinueBooking}
               disabled={isBooked || isTimeOrderInvalid}
             >
-              {currentUser ? "Continue Booking" : "Login to Book"}
+              {currentRole && currentRole !== "staff"
+                ? "Staff Accounts Only"
+                : currentUser
+                  ? "Continue Booking"
+                  : "Login to Book"}
             </button>
           </div>
         </div>
@@ -362,7 +341,7 @@ const Availability = ({ hallData, closeModal, onSubmitBooking, currentUser, onVi
           selectedSlots={selectedSlots}
           onClose={handleCloseBookingForm}
           onSuccess={handleBookingSuccess}
-          currentUser={currentUser}
+          staffProfile={staffProfile}
         />
       )}
 

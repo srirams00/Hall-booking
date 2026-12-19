@@ -7,8 +7,8 @@
 /* Admin Navbar */
 .admin-navbar {
   height: 80px;
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  border-bottom: 2px solid #007bff;
+  background: linear-gradient(135deg, #007bff 0%, #0056b3 100%);
+  border-bottom: 2px solid #0056b3;
   display: flex;
   align-items: center;
   z-index: 1000;
@@ -582,6 +582,112 @@
   color: #64748b;
   font-style: italic;
   padding: 10px 0;
+}
+
+.manager-staff-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.manager-action-cell {
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.manager-availability,
+.manager-status-pill {
+  display: inline-flex;
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #e8f7ed;
+  color: #166534;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.manager-availability.conflict {
+  background: #fff1f2;
+  color: #b91c1c;
+}
+
+.manager-status-pill {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.manager-note-preview {
+  display: block;
+  max-width: 190px;
+  margin-top: 5px;
+  color: #b45309;
+  font-size: 0.76rem;
+  white-space: normal;
+}
+
+.manager-forward-btn,
+.manager-return-btn,
+.edit-staff-btn {
+  font-family: 'regular', sans-serif;
+  border: 1px solid #007bff;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: #ffffff;
+  color: #007bff;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+
+.manager-forward-btn {
+  background: #007bff;
+  color: #ffffff;
+}
+
+.manager-forward-btn:disabled {
+  background: #cbd5e1;
+  border-color: #cbd5e1;
+  cursor: not-allowed;
+}
+
+.manager-return-btn {
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.manager-return-form {
+  width: 100%;
+}
+
+.manager-return-form textarea {
+  width: 100%;
+  min-height: 65px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  resize: vertical;
+  font-family: 'regular', sans-serif;
+  font-size: 0.8rem;
+}
+
+.manager-action-error {
+  margin: 6px 0;
+  color: #b91c1c;
+  font-size: 0.8rem;
+}
+
+.manager-no-action {
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.edit-staff-btn {
+  margin-right: 6px;
 }
 
 .timestamp-cell {

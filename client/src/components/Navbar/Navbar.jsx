@@ -3,10 +3,15 @@ import './Navbar.css';
 import logo from '../../assets/logo.png';
 import { FaBars, FaTimes } from 'react-icons/fa';
 
-const Navbar = ({ currentView, onViewChange, currentUser, onLogout }) => {
+const Navbar = ({ currentView, onViewChange, currentUser, currentRole, onLogout }) => {
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const dropdownRef = useRef(null);
+    const dashboardView = currentRole === 'manager'
+        ? 'manager-dashboard'
+        : currentRole === 'head'
+            ? 'head-dashboard'
+            : 'dashboard';
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -76,7 +81,7 @@ const Navbar = ({ currentView, onViewChange, currentUser, onLogout }) => {
                                 </button>
                                 {dropdownOpen && (
                                     <ul className="nav-dropdown-menu">
-                                        <li onClick={() => { onViewChange("dashboard"); setDropdownOpen(false); setMobileMenuOpen(false); }}>
+                                        <li onClick={() => { onViewChange(dashboardView); setDropdownOpen(false); setMobileMenuOpen(false); }}>
                                             <a>Dashboard</a>
                                         </li>
                                         <li onClick={() => { onLogout(); setDropdownOpen(false); setMobileMenuOpen(false); }} className="dropdown-logout">

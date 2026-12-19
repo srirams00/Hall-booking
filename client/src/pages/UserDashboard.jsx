@@ -1,59 +1,108 @@
+import { useState } from "react";
+import { BOOKING_STATUS } from "../utils/bookingWorkflow";
 import "./UserDashboard.css";
 
-const UserDashboard = ({ currentUser, bookings, onBackHome }) => {
-  // Filter bookings: if logged in as Moderator (assistant), show all bookings. Otherwise filter by user.
-  const myBookings = bookings.filter((b) => {
-    if (currentUser && currentUser.toLowerCase() === "moderator") return true;
+const UserDashboard = ({
+  currentUser,
+  staffUserId,
+  staffId,
+  bookings,
+  halls = [],
+  onResubmitBooking,
+  onBackHome,
+}) => {
+  const [editingBooking, setEditingBooking] = useState(null);
+  const [resubmitForm, setResubmitForm] = useState({
+    hallName: "",
+    date: "",
+    timeSlots: "",
+    eventTitle: "",
+    expectedAudience: "",
+  });
+  const [resubmitError, setResubmitError] = useState("");
 
-    if (!b.staffInformation || !b.staffInformation.name) return false;
-    const staffName = b.staffInformation.name.toLowerCase();
-    const currUser = (currentUser || "").toLowerCase();
-    
-    // Exact match or name inclusion match
-    if (staffName === currUser || staffName.includes(currUser) || currUser.includes(staffName)) return true;
-    
-    // Match by email if exists
-    if (b.staffInformation.emailId && typeof b.staffInformation.emailId === 'string') {
-      const staffEmail = b.staffInformation.emailId.toLowerCase();
-      if (staffEmail.includes(currUser) || currUser.includes(staffEmail.split('@')[0])) return true;
+  const myBookings = bookings.filter(
+    (booking) =>
+      booking.staffUserId
+        ? booking.staffUserId === staffUserId
+        : booking.staffInformation?.staffId === staffId
+  );
+  const total = myBookings.length;
+  const pending = myBookings.filter((booking) =>
+    [
+      BOOKING_STATUS.managerReview,
+      BOOKING_STATUS.headApproval,
+      BOOKING_STATUS.returned,
+    ].includes(booking.status)
+  ).length;
+  const approved = myBookings.filter((booking) => booking.status === BOOKING_STATUS.approved).length;
+  const rejected = myBookings.filter((booking) => booking.status === BOOKING_STATUS.rejected).length;
+
+  const openResubmitForm = (booking) => {
+    setEditingBooking(booking);
+    setResubmitForm({
+      hallName: booking.hallName,
+      date: booking.date,
+      timeSlots: (booking.timeSlots || []).join(", "),
+      eventTitle: booking.eventInformation?.title || "",
+      expectedAudience: String(booking.eventInformation?.expectedAudience || ""),
+    });
+    setResubmitError("");
+  };
+
+  const updateResubmitField = (event) => {
+    setResubmitForm((form) => ({ ...form, [event.target.name]: event.target.value }));
+  };
+
+  const submitResubmission = (event) => {
+    event.preventDefault();
+    const timeSlots = resubmitForm.timeSlots.split(",").map((slot) => slot.trim()).filter(Boolean);
+    if (timeSlots.length === 0 || !resubmitForm.eventTitle.trim()) {
+      setResubmitError("Enter an event title and at least one time slot.");
+      return;
     }
 
-    return false;
-  });
+    const result = onResubmitBooking(editingBooking.id, {
+      hallName: resubmitForm.hallName,
+      date: resubmitForm.date,
+      timeSlots,
+      eventInformation: {
+        title: resubmitForm.eventTitle.trim(),
+        expectedAudience: Number(resubmitForm.expectedAudience),
+      },
+    });
+    if (result?.error) {
+      setResubmitError(result.error);
+      return;
+    }
 
-  // Compute status statistics
-  const total = myBookings.length;
-  const pending = myBookings.filter((b) => b.status === "Pending").length;
-  const approved = myBookings.filter((b) => b.status === "Approved").length;
-  const rejected = myBookings.filter((b) => b.status === "Rejected").length;
+    setEditingBooking(null);
+    setResubmitError("");
+  };
 
   return (
     <div className="user-dashboard-container">
-      {/* Dashboard Header Banner */}
       <header className="dashboard-header">
         <div className="header-info">
           <button className="back-btn" onClick={onBackHome}>
             ← Back to Home
           </button>
-          <h2>User Dashboard</h2>
+          <h2>Staff Dashboard</h2>
           <p className="welcome-msg">
-            Logged in as: <strong>{currentUser || "Guest Staff"}</strong>
+            Logged in as: <strong>{currentUser || "Department Staff"}</strong>
           </p>
         </div>
         <div className="user-profile-badge">
           <div className="profile-avatar">
-            {(currentUser || "G").charAt(0).toUpperCase()}
+            {(currentUser || "S").charAt(0).toUpperCase()}
           </div>
           <div className="profile-details">
-            <span className="profile-role">Academic Staff Member</span>
-            <span className="profile-email">
-              {(currentUser || "guest").toLowerCase().replace(/\s+/g, "")}@gmail.com
-            </span>
+            <span className="profile-role">Department Staff</span>
+            <span className="profile-email">Staff ID: {staffId}</span>
           </div>
         </div>
       </header>
 
-      {/* Statistics Cards Row */}
       <section className="stats-row">
         <div className="stat-card total">
           <div className="stat-number">{total}</div>
@@ -61,7 +110,7 @@ const UserDashboard = ({ currentUser, bookings, onBackHome }) => {
         </div>
         <div className="stat-card pending">
           <div className="stat-number">{pending}</div>
-          <div className="stat-label">Pending Approval</div>
+          <div className="stat-label">In Review</div>
         </div>
         <div className="stat-card approved">
           <div className="stat-number">{approved}</div>
@@ -73,15 +122,12 @@ const UserDashboard = ({ currentUser, bookings, onBackHome }) => {
         </div>
       </section>
 
-      {/* Booking History Table Section */}
       <section className="booking-history-section">
         <h3 className="section-title">My Booking Requests</h3>
-        
         {myBookings.length === 0 ? (
           <div className="no-bookings-placeholder">
-            <div className="placeholder-icon"></div>
             <h4>No Booking Requests Found</h4>
-            <p>You haven't requested any venue bookings yet. Head back to the Home page to browse venues and book a slot.</p>
+            <p>Browse venues and submit a request to track its progress here.</p>
           </div>
         ) : (
           <div className="table-responsive">
@@ -91,43 +137,124 @@ const UserDashboard = ({ currentUser, bookings, onBackHome }) => {
                   <th>Booking ID</th>
                   <th>Venue / Hall</th>
                   <th>Event Title</th>
-                  <th>Date Requested</th>
+                  <th>Date</th>
                   <th>Selected Slots</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {myBookings.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                      <span className="booking-id-tag">{b.id}</span>
-                    </td>
-                    <td>
-                      <strong>{b.hallName}</strong>
-                    </td>
-                    <td>{b.eventInformation ? b.eventInformation.title : "N/A"}</td>
-                    <td>
-                      {new Date(b.date).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </td>
-                    <td>
-                      <div className="slots-list-cell">
-                        {b.timeSlots && b.timeSlots.map((slot, i) => (
-                          <span key={i} className="time-slot-badge">
-                            {slot}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {myBookings.map((booking) => {
+                  const statusTone = booking.status === BOOKING_STATUS.approved
+                    ? "approved"
+                    : booking.status === BOOKING_STATUS.rejected
+                      ? "rejected"
+                      : "pending";
+                  const statusNote = booking.status === BOOKING_STATUS.returned
+                    ? booking.managerNote
+                    : booking.rejectionReason;
+
+                  return (
+                    <tr key={booking.id}>
+                      <td><span className="booking-id-tag">{booking.id}</span></td>
+                      <td><strong>{booking.hallName}</strong></td>
+                      <td>{booking.eventInformation?.title || "N/A"}</td>
+                      <td>
+                        {new Date(booking.date).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </td>
+                      <td>
+                        <div className="slots-list-cell">
+                          {(booking.timeSlots || []).map((slot, index) => (
+                            <span key={`${booking.id}-${index}`} className="time-slot-badge">{slot}</span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="status-badge-container">
+                          <span className={`status-badge ${statusTone}`}>{booking.status}</span>
+                        </div>
+                        {statusNote && <p className="booking-status-note">{statusNote}</p>}
+                      </td>
+                      <td>
+                        {booking.status === BOOKING_STATUS.returned ? (
+                          <button
+                            type="button"
+                            className="resubmit-booking-btn"
+                            onClick={() => openResubmitForm(booking)}
+                          >
+                            Edit &amp; Resubmit
+                          </button>
+                        ) : (
+                          <span className="booking-action-placeholder">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
+
+      {editingBooking && (
+        <div className="resubmit-modal-overlay" onClick={() => setEditingBooking(null)}>
+          <form
+            className="resubmit-modal"
+            onSubmit={submitResubmission}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3>Edit returned request</h3>
+            <p>The Manager's note: {editingBooking.managerNote}</p>
+            <label>
+              Hall
+              <select name="hallName" value={resubmitForm.hallName} onChange={updateResubmitField} required>
+                {halls.map((hall) => (
+                  <option key={hall._id || hall.id} value={hall.title}>{hall.title}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Date
+              <input name="date" type="date" value={resubmitForm.date} onChange={updateResubmitField} required />
+            </label>
+            <label>
+              Time slot(s)
+              <input
+                name="timeSlots"
+                value={resubmitForm.timeSlots}
+                onChange={updateResubmitField}
+                placeholder="09:30 AM - 12:30 PM"
+                required
+              />
+            </label>
+            <label>
+              Event title
+              <input name="eventTitle" value={resubmitForm.eventTitle} onChange={updateResubmitField} required />
+            </label>
+            <label>
+              Expected audience
+              <input
+                name="expectedAudience"
+                type="number"
+                min="1"
+                value={resubmitForm.expectedAudience}
+                onChange={updateResubmitField}
+                required
+              />
+            </label>
+            {resubmitError && <p className="resubmit-error">{resubmitError}</p>}
+            <div className="resubmit-modal-actions">
+              <button type="button" onClick={() => setEditingBooking(null)}>Cancel</button>
+              <button type="submit">Resubmit to Manager</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

@@ -193,7 +193,7 @@ const getHallImage = (imageName) => {
   return imageName;
 };
 
-const Browse = ({ currentUser, onSubmitBooking, onViewChange, bookings, halls = [] }) => {
+const Browse = ({ currentUser, currentRole, staffProfile, onSubmitBooking, onViewChange, bookings, halls = [] }) => {
   const [selectedHall, setSelectedHall] = useState(null);
 
   const activeHalls = halls.length > 0 ? halls : hallsData;
@@ -223,6 +223,8 @@ const Browse = ({ currentUser, onSubmitBooking, onViewChange, bookings, halls = 
           closeModal={() => setSelectedHall(null)}
           onSubmitBooking={onSubmitBooking}
           currentUser={currentUser}
+          currentRole={currentRole}
+          staffProfile={staffProfile}
           onViewChange={onViewChange}
           bookings={bookings}
         />

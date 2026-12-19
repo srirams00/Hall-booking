@@ -282,3 +282,20 @@
 .login-switch-link:hover {
   color: #0056b3;
 }
+
+.demo-credentials {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-top: 20px;
+  color: #64748b;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.demo-credentials strong {
+  color: #334155;
+  font-size: 0.78rem;
+}

@@ -3,6 +3,7 @@ import "./AdminDashboard.css";
 import logo from "../assets/logo.png";
 import { jsPDF } from "jspdf";
 import { FaChartBar, FaFire, FaSnowflake, FaClock } from "react-icons/fa";
+import { BOOKING_STATUS, findApprovedConflict } from "../utils/bookingWorkflow";
 import jubee from "../assets/halls/jubilee.JPG";
 import comAV from "../assets/halls/comAV.JPG";
 import lawley from "../assets/halls/lawley.JPG";
@@ -17,9 +18,12 @@ const AdminDashboard = ({
   currentAdmin,
   bookings,
   users,
+  departments = [],
   loginHistory,
   onLogout,
-  onUpdateBookingStatus,
+  onManagerBookingAction,
+  onAddUser,
+  onUpdateUser,
   onDeleteUser,
   halls = [],
   onAddHall,
@@ -30,6 +34,18 @@ const AdminDashboard = ({
   const [activeTab, setActiveTab] = useState("bookings"); // "bookings", "users", or "halls"
   const [showRejectReasonFor, setShowRejectReasonFor] = useState(null); // bookingId
   const [rejectionReasonText, setRejectionReasonText] = useState("");
+  const [managerActionError, setManagerActionError] = useState("");
+  const [showStaffModal, setShowStaffModal] = useState(false);
+  const [editingStaffId, setEditingStaffId] = useState(null);
+  const [staffForm, setStaffForm] = useState({
+    name: "",
+    staffId: "",
+    password: "",
+    email: "",
+    phoneNumber: "",
+    departmentId: "",
+  });
+  const [staffFormError, setStaffFormError] = useState("");
   const [selectedBookingDetails, setSelectedBookingDetails] = useState(null);
 
   // Dynamic Approved Slots tracking & sequential back navigation states
@@ -228,7 +244,13 @@ const AdminDashboard = ({
   const stats = useMemo(() => {
     const total = monthlyBookings.length;
     const approved = monthlyBookings.filter((b) => b.status === "Approved").length;
-    const pending = monthlyBookings.filter((b) => b.status === "Pending").length;
+    const pending = monthlyBookings.filter((b) =>
+      [
+        BOOKING_STATUS.managerReview,
+        BOOKING_STATUS.headApproval,
+        BOOKING_STATUS.returned,
+      ].includes(b.status)
+    ).length;
     const rejected = monthlyBookings.filter((b) => b.status === "Rejected").length;
 
     // Most and Least Used Halls calculations
@@ -527,8 +549,8 @@ const AdminDashboard = ({
   };
 
   // Calculate statistics
-  const pendingRequests = bookings.filter((b) => b.status === "Pending").length;
-  const approvedBookings = bookings.filter((b) => b.status === "Approved").length;
+  const pendingRequests = bookings.filter((b) => b.status === BOOKING_STATUS.managerReview).length;
+  const totalBookings = bookings.length;
   const totalUsers = users.length;
 
   const handleRejectClick = (bookingId) => {
@@ -538,13 +560,76 @@ const AdminDashboard = ({
     } else {
       setShowRejectReasonFor(bookingId);
       setRejectionReasonText("");
+      setManagerActionError("");
     }
   };
 
-  const submitRejection = (bookingId, reason) => {
-    onUpdateBookingStatus(bookingId, "Rejected", reason);
+  const submitManagerAction = (bookingId, action, reason = "") => {
+    const result = onManagerBookingAction(bookingId, action, reason);
+    if (result?.error) {
+      setManagerActionError(result.error);
+      return;
+    }
+
     setShowRejectReasonFor(null);
     setRejectionReasonText("");
+    setManagerActionError("");
+  };
+
+  const openStaffModal = (user = null) => {
+    setEditingStaffId(user?.id || null);
+    setStaffForm({
+      name: user?.name || user?.username || "",
+      staffId: user?.staffId || "",
+      password: "",
+      email: user?.email || "",
+      phoneNumber: user?.phoneNumber || "",
+      departmentId: user?.departmentId || "",
+    });
+    setStaffFormError("");
+    setShowStaffModal(true);
+  };
+
+  const submitStaffForm = (event) => {
+    event.preventDefault();
+    const department = departments.find((item) => item.id === staffForm.departmentId);
+    if (!department) {
+      setStaffFormError("Select a department.");
+      return;
+    }
+    if (!staffForm.name.trim() || !staffForm.staffId.trim() || !staffForm.email.trim()) {
+      setStaffFormError("Name, Staff ID, and email are required.");
+      return;
+    }
+    if (!editingStaffId && !staffForm.password.trim()) {
+      setStaffFormError("Set a temporary password for this Staff account.");
+      return;
+    }
+
+    const account = {
+      ...staffForm,
+      name: staffForm.name.trim(),
+      staffId: staffForm.staffId.trim(),
+      email: staffForm.email.trim(),
+      phoneNumber: staffForm.phoneNumber.trim(),
+      department: department.name,
+    };
+    if (!account.password) delete account.password;
+
+    const result = editingStaffId
+      ? onUpdateUser(editingStaffId, account)
+      : onAddUser(account);
+    if (result?.error) {
+      setStaffFormError(result.error);
+      return;
+    }
+
+    setShowStaffModal(false);
+    setEditingStaffId(null);
+  };
+
+  const updateStaffField = (event) => {
+    setStaffForm((form) => ({ ...form, [event.target.name]: event.target.value }));
   };
 
   const confirmUserDeletion = (userId, userName) => {
@@ -562,7 +647,7 @@ const AdminDashboard = ({
             <img src={logo} alt="SJC Logo" />
             <div className="admin-logo-text">
               <h3>St. Joseph's College (Autonomous)</h3>
-              <span>Administrative Resource Portal</span>
+              <span>Manager Workspace</span>
             </div>
           </div>
           <div className="admin-profile-section">
@@ -570,7 +655,7 @@ const AdminDashboard = ({
               {activeTab === "bookings" ? "← Back to Home" : "← Back"}
             </button>
             <div className="admin-info">
-              <span className="admin-label">Logged in as Administrator</span>
+              <span className="admin-label">Logged in as Manager</span>
               <span className="admin-name">{currentAdmin || "Principal / Dean"}</span>
             </div>
             <button className="admin-logout-btn" onClick={onLogout}>
@@ -587,7 +672,7 @@ const AdminDashboard = ({
           <section className="admin-stats-row">
             <div className="admin-stat-card approved">
               <div className="stat-card-left">
-                <div className="stat-value">{approvedBookings}</div>
+                <div className="stat-value">{totalBookings}</div>
                 <div className="stat-label">Total Bookings</div>
               </div>
             </div>
@@ -603,6 +688,18 @@ const AdminDashboard = ({
               <div className="stat-card-right">
                 <div className="date-today-label">TODAY</div>
                 <div className="date-today-value">{approvalStats.todayDateCard}</div>
+              </div>
+            </div>
+            <div className="admin-stat-card pending">
+              <div className="stat-card-left">
+                <div className="stat-value">{pendingRequests}</div>
+                <div className="stat-label">Awaiting Manager Review</div>
+              </div>
+            </div>
+            <div className="admin-stat-card users-count">
+              <div className="stat-card-left">
+                <div className="stat-value">{totalUsers}</div>
+                <div className="stat-label">Department Staff</div>
               </div>
             </div>
           </section>
@@ -696,7 +793,7 @@ const AdminDashboard = ({
             className={`tab-nav-btn ${activeTab === "users" ? "active" : ""}`}
             onClick={() => setActiveTab("users")}
           >
-             Registered Users & Audit Trail
+             Department Staff Accounts
           </button>
           <button
             className={`tab-nav-btn ${activeTab === "halls" ? "active" : ""}`}
@@ -730,59 +827,113 @@ const AdminDashboard = ({
                         <th>Applicant Details</th>
                         <th>Event Description</th>
                         <th>Date & Slots</th>
+                        <th>Status</th>
+                        <th>Manager Review</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {bookings.map((b) => (
-                        <tr key={b.id} onClick={() => setSelectedBookingDetails(b)} className="clickable-row">
-                          <td>
-                            <span className="monospace-tag">{b.id}</span>
-                          </td>
-                          <td>
-                            <strong className="hall-name-label">{b.hallName}</strong>
-                          </td>
-                          <td>
-                            {b.staffInformation ? (
-                              <div className="details-col">
-                                <span className="p-name"><strong>{b.staffInformation.name}</strong></span>
-                                <span className="p-desc">ID: {b.staffInformation.staffId}</span>
-                                <span className="p-desc">Dept: {b.staffInformation.department}</span>
-                                <span className="p-desc">{b.staffInformation.emailId}</span>
+                      {bookings.map((b) => {
+                        const conflict = findApprovedConflict(b, bookings);
+
+                        return (
+                          <tr key={b.id} onClick={() => setSelectedBookingDetails(b)} className="clickable-row">
+                            <td>
+                              <span className="monospace-tag">{b.id}</span>
+                            </td>
+                            <td>
+                              <strong className="hall-name-label">{b.hallName}</strong>
+                            </td>
+                            <td>
+                              {b.staffInformation ? (
+                                <div className="details-col">
+                                  <span className="p-name"><strong>{b.staffInformation.name}</strong></span>
+                                  <span className="p-desc">ID: {b.staffInformation.staffId}</span>
+                                  <span className="p-desc">Dept: {b.staffInformation.department}</span>
+                                  <span className="p-desc">{b.staffInformation.emailId}</span>
+                                </div>
+                              ) : (
+                                "N/A"
+                              )}
+                            </td>
+                            <td>
+                              {b.eventInformation ? (
+                                <div className="details-col">
+                                  <span className="event-title-span">"{b.eventInformation.title}"</span>
+                                  <span className="p-desc">Audience: {b.eventInformation.expectedAudience}</span>
+                                </div>
+                              ) : (
+                                "N/A"
+                              )}
+                            </td>
+                            <td>
+                              <div className="date-slots-col">
+                                <span className="booking-date-value">
+                                  {new Date(b.date).toLocaleDateString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                    year: "numeric",
+                                  })}
+                                </span>
+                                <div className="slots-wrapper-admin">
+                                  {b.timeSlots && b.timeSlots.map((slot, idx) => (
+                                    <span key={idx} className="slot-pill">
+                                      {slot}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
-                            ) : (
-                              "N/A"
-                            )}
-                          </td>
-                          <td>
-                            {b.eventInformation ? (
-                              <div className="details-col">
-                                <span className="event-title-span">"{b.eventInformation.title}"</span>
-                                <span className="p-desc">Audience: {b.eventInformation.expectedAudience}</span>
-                              </div>
-                            ) : (
-                              "N/A"
-                            )}
-                          </td>
-                          <td>
-                            <div className="date-slots-col">
-                              <span className="booking-date-value">
-                                {new Date(b.date).toLocaleDateString("en-US", {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                })}
-                              </span>
-                              <div className="slots-wrapper-admin">
-                                {b.timeSlots && b.timeSlots.map((slot, idx) => (
-                                  <span key={idx} className="slot-pill">
-                                    {slot}
+                            </td>
+                            <td>
+                              <span className="manager-status-pill">{b.status}</span>
+                              {b.managerNote && <span className="manager-note-preview">{b.managerNote}</span>}
+                            </td>
+                            <td onClick={(event) => event.stopPropagation()}>
+                              {b.status === BOOKING_STATUS.managerReview ? (
+                                <div className="manager-action-cell">
+                                  <span className={conflict ? "manager-availability conflict" : "manager-availability"}>
+                                    {conflict
+                                      ? `Conflict with ${conflict.id}: ${conflict.timeSlots?.join(", ")}`
+                                      : "No approved conflict"}
                                   </span>
-                                ))}
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                                  <button
+                                    className="manager-forward-btn"
+                                    disabled={Boolean(conflict)}
+                                    onClick={() => submitManagerAction(b.id, "forward")}
+                                  >
+                                    Forward to Head
+                                  </button>
+                                  <button
+                                    className="manager-return-btn"
+                                    onClick={() => handleRejectClick(b.id)}
+                                  >
+                                    Return to Staff
+                                  </button>
+                                  {showRejectReasonFor === b.id && (
+                                    <div className="manager-return-form">
+                                      <textarea
+                                        value={rejectionReasonText}
+                                        onChange={(event) => setRejectionReasonText(event.target.value)}
+                                        placeholder="Explain why this request is being returned"
+                                        aria-label="Reason for returning booking request"
+                                      />
+                                      {managerActionError && <p className="manager-action-error">{managerActionError}</p>}
+                                      <button
+                                        className="manager-return-btn"
+                                        disabled={!rejectionReasonText.trim()}
+                                        onClick={() => submitManagerAction(b.id, "return", rejectionReasonText)}
+                                      >
+                                        Confirm Return
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="manager-no-action">No action required</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -795,7 +946,12 @@ const AdminDashboard = ({
             <div className="admin-tab-section users-tab-split">
               {/* Left Column: Registered Users */}
               <div className="users-split-column">
-                <h3 className="section-title">Registered Active Users</h3>
+                <div className="manager-staff-header">
+                  <h3 className="section-title">Department Staff Accounts</h3>
+                  <button className="add-venue-btn" onClick={() => openStaffModal()}>
+                    + Add Staff Account
+                  </button>
+                </div>
                 {users.length === 0 ? (
                   <p className="empty-txt">No users currently registered in session.</p>
                 ) : (
@@ -803,17 +959,17 @@ const AdminDashboard = ({
                     <table className="admin-data-table">
                       <thead>
                         <tr>
-                          <th>ID</th>
+                          <th>Staff ID</th>
                           <th>Name</th>
-                          <th>Department / Email</th>
+                          <th>Department</th>
                           <th>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
                         {users.map((u) => (
                           <tr key={u.id}>
-                            <td><span className="monospace-tag">{u.id}</span></td>
-                            <td><strong>{u.username}</strong></td>
+                            <td><span className="monospace-tag">{u.staffId}</span></td>
+                            <td><strong>{u.name || u.username}</strong></td>
                             <td>
                               <div className="details-col">
                                 <span>{u.department}</span>
@@ -821,6 +977,12 @@ const AdminDashboard = ({
                               </div>
                             </td>
                             <td>
+                              <button
+                                className="edit-staff-btn"
+                                onClick={() => openStaffModal(u)}
+                              >
+                                Edit
+                              </button>
                               <button
                                 className="delete-user-btn"
                                 onClick={() => confirmUserDeletion(u.id, u.username)}
@@ -1135,6 +1297,12 @@ const AdminDashboard = ({
                       <p>"{selectedBookingDetails.rejectionReason}"</p>
                     </div>
                   )}
+                  {selectedBookingDetails.status === BOOKING_STATUS.returned && selectedBookingDetails.managerNote && (
+                    <div className="reason-display-box">
+                      <strong>Manager Return Note:</strong>
+                      <p>"{selectedBookingDetails.managerNote}"</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1142,6 +1310,100 @@ const AdminDashboard = ({
             <div className="admin-modal-footer">
               <button className="modal-close-btn" onClick={() => setSelectedBookingDetails(null)}>Close View</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showStaffModal && (
+        <div className="admin-modal-overlay" onClick={() => setShowStaffModal(false)}>
+          <div className="admin-modal-container" onClick={(event) => event.stopPropagation()}>
+            <div className="admin-modal-header">
+              <h2>{editingStaffId ? "Edit Staff Account" : "Add Department Staff"}</h2>
+              <button className="admin-modal-close" onClick={() => setShowStaffModal(false)}>✖</button>
+            </div>
+            <form onSubmit={submitStaffForm} className="admin-modal-form">
+              <div className="admin-modal-body">
+                <div className="form-grid-2col">
+                  <div className="form-group-admin">
+                    <label htmlFor="staff-account-name">Staff name*</label>
+                    <input
+                      id="staff-account-name"
+                      name="name"
+                      value={staffForm.name}
+                      onChange={updateStaffField}
+                      required
+                    />
+                  </div>
+                  <div className="form-group-admin">
+                    <label htmlFor="staff-account-id">Staff ID*</label>
+                    <input
+                      id="staff-account-id"
+                      name="staffId"
+                      value={staffForm.staffId}
+                      onChange={updateStaffField}
+                      required
+                    />
+                  </div>
+                  <div className="form-group-admin">
+                    <label htmlFor="staff-account-email">Email*</label>
+                    <input
+                      id="staff-account-email"
+                      name="email"
+                      type="email"
+                      value={staffForm.email}
+                      onChange={updateStaffField}
+                      required
+                    />
+                  </div>
+                  <div className="form-group-admin">
+                    <label htmlFor="staff-account-phone">Phone</label>
+                    <input
+                      id="staff-account-phone"
+                      name="phoneNumber"
+                      value={staffForm.phoneNumber}
+                      onChange={updateStaffField}
+                    />
+                  </div>
+                  <div className="form-group-admin">
+                    <label htmlFor="staff-account-department">Department*</label>
+                    <select
+                      id="staff-account-department"
+                      name="departmentId"
+                      value={staffForm.departmentId}
+                      onChange={updateStaffField}
+                      required
+                    >
+                      <option value="">Select department</option>
+                      {departments.map((department) => (
+                        <option key={department.id} value={department.id}>{department.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group-admin">
+                    <label htmlFor="staff-account-password">
+                      {editingStaffId ? "New password (optional)" : "Temporary password*"}
+                    </label>
+                    <input
+                      id="staff-account-password"
+                      name="password"
+                      type="password"
+                      value={staffForm.password}
+                      onChange={updateStaffField}
+                      required={!editingStaffId}
+                    />
+                  </div>
+                </div>
+                {staffFormError && <p className="manager-action-error">{staffFormError}</p>}
+              </div>
+              <div className="admin-modal-footer">
+                <button type="button" className="modal-close-btn" onClick={() => setShowStaffModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="save-hall-btn">
+                  {editingStaffId ? "Save Account" : "Create Account"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

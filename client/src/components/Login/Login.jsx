@@ -18,8 +18,9 @@ const LoginPage = ({ onBackHome, onLoginSuccess }) => {
       if (!success) {
         setError('Invalid User ID or Password. Access denied.');
       }
-    } catch (err) {
-      setError('Connection error. Please try again.');
+    } catch (error) {
+      console.error('Login failed:', error);
+      setError('Unable to complete login. Please try again.');
     }
   };
 
@@ -48,9 +49,10 @@ const LoginPage = ({ onBackHome, onLoginSuccess }) => {
               <div className="input-field-group">
                 <input 
                   type="text" 
-                  placeholder="User ID" 
+                  placeholder="Staff ID, manager, or principal"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
+                  autoComplete="username"
                   required 
                 />
                 <FaRegUser className="field-icon" />
@@ -62,6 +64,7 @@ const LoginPage = ({ onBackHome, onLoginSuccess }) => {
                   placeholder="Password" 
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
                   required 
                   style={{ paddingRight: "45px" }}
                 />
@@ -77,6 +80,13 @@ const LoginPage = ({ onBackHome, onLoginSuccess }) => {
               </div>
               <button type="submit" className="login-submit-btn">Login</button>
             </form>
+            <div className="demo-credentials">
+              <strong>Prototype demo accounts</strong>
+              <span>Staff: STAFF-001 to STAFF-026 / staff123</span>
+              <span>Manager: manager / manager123</span>
+              <span>Head: principal / Adminsjc123</span>
+              <span>Prototype only; accounts and bookings are stored in this browser.</span>
+            </div>
           </div>
         </div>
 

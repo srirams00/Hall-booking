@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import About from "./pages/About";
 import Navbar from "./components/Navbar/Navbar";
 import Home from "./pages/Home";
@@ -7,35 +7,104 @@ import LoginPage from "./components/Login/Login";
 import Footer from "./components/Footer/Footer";
 import UserDashboard from "./pages/UserDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import HeadDashboard from "./pages/HeadDashboard";
+import {
+  authenticateDemoUser,
+  DEMO_HEAD,
+  DEMO_MANAGER,
+  initializeDemoDepartments,
+  initializeDemoStaffAccounts,
+} from "./utils/demoData";
+import {
+  BOOKING_STATUS,
+  createBookingRequest,
+  transitionHeadBooking,
+  transitionManagerBooking,
+  resubmitReturnedBooking,
+} from "./utils/bookingWorkflow";
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const getStoredSession = () => {
+  const savedSession = localStorage.getItem("hall_session");
+  if (savedSession) {
+    return JSON.parse(savedSession);
+  }
+
+  const legacyAdmin = localStorage.getItem("hall_current_admin");
+  if (legacyAdmin) {
+    return {
+      id: DEMO_HEAD.id,
+      role: "head",
+      loginId: DEMO_HEAD.username,
+      displayName: legacyAdmin,
+    };
+  }
+
+  const legacyUser = localStorage.getItem("hall_current_user");
+  if (legacyUser) {
+    const storedUsers = JSON.parse(localStorage.getItem("hall_users") || "[]");
+    const account = storedUsers.find(
+      (user) => user.username?.toLowerCase() === legacyUser.toLowerCase()
+    );
+    return {
+      id: account?.id || null,
+      role: "staff",
+      loginId: account?.staffId || legacyUser,
+      staffId: account?.staffId || account?.username || legacyUser,
+      displayName: account?.name || legacyUser,
+      departmentId: account?.departmentId || "",
+      department: account?.department || "Unassigned Department",
+      email: account?.email || "",
+      phoneNumber: account?.phoneNumber || "",
+    };
+  }
+
+  return null;
+};
+
+const viewForSession = (session) => {
+  if (session?.role === "manager") return "manager-dashboard";
+  if (session?.role === "head") return "head-dashboard";
+  return "home";
+};
+
+const getInitialView = (session) => {
+  if (window.location.pathname === "/manager") {
+    return session?.role === "manager" ? "manager-dashboard" : "login";
+  }
+  if (window.location.pathname === "/admin") {
+    return session?.role === "head" ? "head-dashboard" : "login";
+  }
+  return session ? viewForSession(session) : "home";
+};
 
 function App() {
-  const [currentUser, setCurrentUser] = useState(() => {
-    return localStorage.getItem("hall_current_user") || null;
-  });
-
-  const [currentAdmin, setCurrentAdmin] = useState(() => {
-    return localStorage.getItem("hall_current_admin") || null;
-  });
-
-  const [currentView, setCurrentView] = useState(() => {
-    if (window.location.pathname === "/admin") {
-      return localStorage.getItem("hall_current_admin") ? "admin-dashboard" : "login";
-    }
-    return "home";
-  });
+  const [currentSession, setCurrentSession] = useState(getStoredSession);
+  const [currentView, setCurrentView] = useState(() => getInitialView(getStoredSession()));
+  const bookingSequence = useRef(0);
+  const userSequence = useRef(0);
+  const hallSequence = useRef(0);
 
   const [bookings, setBookings] = useState([]);
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState(() => initializeDemoStaffAccounts(window.localStorage));
+  const [departments, setDepartments] = useState(() => initializeDemoDepartments(window.localStorage));
   const [loginHistory, setLoginHistory] = useState([]);
   const [halls, setHalls] = useState([]);
+  const currentUser = currentSession?.role === "staff" ? currentSession.displayName : null;
+  const currentAdmin = ["manager", "head"].includes(currentSession?.role)
+    ? currentSession.displayName
+    : null;
+  const currentRole = currentSession?.role || null;
 
   // Loaders with local storage fallbacks
   const loadBookingsFallback = () => {
     const saved = localStorage.getItem("hall_bookings");
     if (saved) {
-      setBookings(JSON.parse(saved));
+      const loaded = JSON.parse(saved).map((booking) => ({
+        ...booking,
+        status: booking.status === "Pending" ? BOOKING_STATUS.managerReview : booking.status,
+      }));
+      setBookings(loaded);
+      localStorage.setItem("hall_bookings", JSON.stringify(loaded));
     } else {
       const initial = [
         {
@@ -74,7 +143,7 @@ function App() {
             expectedAudience: 25
           },
           bookingDate: new Date().toISOString(),
-          status: "Pending"
+          status: BOOKING_STATUS.managerReview
         }
       ];
       setBookings(initial);
@@ -203,17 +272,11 @@ function App() {
   };
 
   const loadUsersFallback = () => {
-    const saved = localStorage.getItem("hall_users");
-    if (saved) {
-      setUsers(JSON.parse(saved));
-    } else {
-      const initial = [
-        { id: "USR-001", username: "Santhosh", email: "santhosh@sjc.edu", department: "Computer Science" },
-        { id: "USR-002", username: "Marian", email: "marian@sjc.edu", department: "Information Technology" }
-      ];
-      setUsers(initial);
-      localStorage.setItem("hall_users", JSON.stringify(initial));
-    }
+    setUsers(initializeDemoStaffAccounts(window.localStorage));
+  };
+
+  const loadDepartmentsFallback = () => {
+    setDepartments(initializeDemoDepartments(window.localStorage));
   };
 
   const loadHistoryFallback = () => {
@@ -230,170 +293,59 @@ function App() {
     }
   };
 
-  // Fetch initial data from Express API with fallback
-  const fetchBookings = async () => {
-    try {
-      const bookingsRes = await fetch(`${API_URL}/bookings`);
-      if (bookingsRes.ok) {
-        const data = await bookingsRes.json();
-        setBookings(data);
-        localStorage.setItem("hall_bookings", JSON.stringify(data));
-      } else {
-        loadBookingsFallback();
-      }
-    } catch (err) {
+  // Load all data from browser storage.
+  useEffect(() => {
+    const loadInitialData = window.setTimeout(() => {
       loadBookingsFallback();
-    }
-  };
-
-  const fetchHalls = async () => {
-    try {
-      const hallsRes = await fetch(`${API_URL}/halls`);
-      if (hallsRes.ok) {
-        const data = await hallsRes.json();
-        setHalls(data);
-        localStorage.setItem("hall_halls", JSON.stringify(data));
-      } else {
-        loadHallsFallback();
-      }
-    } catch (err) {
       loadHallsFallback();
-    }
-  };
-
-  useEffect(() => {
-    const fetchData = async () => {
-      await fetchBookings();
-      await fetchHalls();
-
-      try {
-        const usersRes = await fetch(`${API_URL}/users`);
-        if (usersRes.ok) {
-          const data = await usersRes.json();
-          setUsers(data);
-        } else {
-          loadUsersFallback();
-        }
-      } catch (err) {
-        loadUsersFallback();
-      }
-
-      try {
-        const historyRes = await fetch(`${API_URL}/users/history`);
-        if (historyRes.ok) {
-          const data = await historyRes.json();
-          setLoginHistory(data);
-        } else {
-          loadHistoryFallback();
-        }
-      } catch (err) {
-        loadHistoryFallback();
-      }
-    };
-
-    fetchData();
+      loadUsersFallback();
+      loadDepartmentsFallback();
+      loadHistoryFallback();
+    }, 0);
+    return () => window.clearTimeout(loadInitialData);
   }, []);
-
-  // Refetch bookings when view changes to keep dashboards/availability fresh
-  useEffect(() => {
-    if (currentView !== "login" && currentView !== "admin") {
-      fetchBookings();
-    }
-  }, [currentView]);
 
   useEffect(() => {
     const handleLocationChange = () => {
-      if (window.location.pathname === "/admin") {
-        setCurrentView(localStorage.getItem("hall_current_admin") ? "admin-dashboard" : "login");
+      if (window.location.pathname === "/manager") {
+        setCurrentView(currentSession?.role === "manager" ? "manager-dashboard" : "login");
+      } else if (window.location.pathname === "/admin") {
+        setCurrentView(currentSession?.role === "head" ? "head-dashboard" : "login");
       } else {
         setCurrentView("home");
       }
     };
     window.addEventListener("popstate", handleLocationChange);
     return () => window.removeEventListener("popstate", handleLocationChange);
-  }, []);
+  }, [currentSession]);
 
-  const handleUnifiedLogin = async (username, password) => {
-    // Try admin login first
-    const isAdmin = await handleAdminLogin(username, password);
-    if (isAdmin) {
-      return true;
+  const handleLogin = async (loginId, password) => {
+    const session = authenticateDemoUser(loginId, password, users);
+    if (!session) return false;
+
+    setCurrentSession(session);
+    localStorage.setItem("hall_session", JSON.stringify(session));
+    localStorage.removeItem("hall_current_user");
+    localStorage.removeItem("hall_current_admin");
+    setCurrentView(viewForSession(session));
+    if (session.role === "manager") {
+      window.history.pushState({}, "", "/manager");
+    } else if (session.role === "head") {
+      window.history.pushState({}, "", "/admin");
+    } else {
+      window.history.pushState({}, "", "/");
     }
-    // Fall back to user login
-    return await handleUserLogin(username, password);
+
+    loginFallback(session);
+    return true;
   };
 
-  const handleUserLogin = async (username, password) => {
-    // If logging in with admin credentials, delegate to handleAdminLogin
-    if (username.toLowerCase() === 'principal') {
-      return await handleAdminLogin(username, password);
-    }
-
-    const validUsers = {
-      staff: { displayName: 'Moderator', email: 'moderator@sjc.edu', department: 'Staff' }
-    };
-
-    const localUser = validUsers[username.toLowerCase()];
-    const displayName = localUser ? localUser.displayName : username;
-    const email = localUser ? localUser.email : `${username.toLowerCase()}@sjc.edu`;
-    const department = localUser ? localUser.department : 'General Campus Staff';
-
-    try {
-      const res = await fetch(`${API_URL}/users/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
-      });
-
-      if (res.ok) {
-        setCurrentUser(displayName);
-        localStorage.setItem("hall_current_user", displayName);
-        // Sync directory lists from DB and fetch bookings
-        await fetchBookings();
-        const usersRes = await fetch(`${API_URL}/users`);
-        const historyRes = await fetch(`${API_URL}/users/history`);
-        if (usersRes.ok) setUsers(await usersRes.json());
-        if (historyRes.ok) setLoginHistory(await historyRes.json());
-        setCurrentView("home");
-        return true;
-      } else {
-        if (username.toLowerCase() === 'staff' && password === 'sjcstaff123') {
-          setCurrentUser(displayName);
-          localStorage.setItem("hall_current_user", displayName);
-          loginFallback(displayName, email, department);
-          setCurrentView("home");
-          return true;
-        }
-        return false;
-      }
-    } catch (err) {
-      if (username.toLowerCase() === 'staff' && password === 'sjcstaff123') {
-        setCurrentUser(displayName);
-        localStorage.setItem("hall_current_user", displayName);
-        loginFallback(displayName, email, department);
-        setCurrentView("home");
-        return true;
-      }
-      return false;
-    }
-  };
-
-  const loginFallback = (username, email, department) => {
-    if (!users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
-      const newUser = {
-        id: "USR-" + Math.random().toString(36).substr(2, 5).toUpperCase(),
-        username,
-        email,
-        department
-      };
-      const updatedUsers = [...users, newUser];
-      setUsers(updatedUsers);
-      localStorage.setItem("hall_users", JSON.stringify(updatedUsers));
-    }
-    
+  const loginFallback = (session) => {
     const log = {
-      username,
-      email,
+      username: session.displayName,
+      email: session.email || "",
+      role: session.role,
+      department: session.department || "",
       timestamp: new Date().toLocaleString()
     };
     const updatedHistory = [log, ...loginHistory];
@@ -401,45 +353,9 @@ function App() {
     localStorage.setItem("hall_login_history", JSON.stringify(updatedHistory));
   };
 
-  const handleAdminLogin = async (username, password) => {
-    try {
-      const res = await fetch(`${API_URL}/users/admin/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCurrentAdmin(data.displayName);
-        localStorage.setItem("hall_current_admin", data.displayName);
-        window.history.pushState({}, "", "/admin");
-        setCurrentView("admin-dashboard");
-        return true;
-      } else {
-        if (username.toLowerCase() === 'principal' && password === 'Adminsjc123') {
-          setCurrentAdmin('Fr. Principal');
-          localStorage.setItem("hall_current_admin", 'Fr. Principal');
-          window.history.pushState({}, "", "/admin");
-          setCurrentView("admin-dashboard");
-          return true;
-        }
-        return false;
-      }
-    } catch (err) {
-      if (username.toLowerCase() === 'principal' && password === 'Adminsjc123') {
-        setCurrentAdmin('Fr. Principal');
-        localStorage.setItem("hall_current_admin", 'Fr. Principal');
-        window.history.pushState({}, "", "/admin");
-        setCurrentView("admin-dashboard");
-        return true;
-      }
-      return false;
-    }
-  };
-
   const handleLogout = () => {
-    setCurrentUser(null);
-    setCurrentAdmin(null);
+    setCurrentSession(null);
+    localStorage.removeItem("hall_session");
     localStorage.removeItem("hall_current_user");
     localStorage.removeItem("hall_current_admin");
     window.history.pushState({}, "", "/");
@@ -447,32 +363,17 @@ function App() {
   };
 
   const handleNewBooking = async (booking) => {
-    const tempId = "BK-" + Math.random().toString(36).substr(2, 6).toUpperCase();
-    const newBookingWithDetails = {
+    if (currentSession?.role !== "staff") return;
+    bookingSequence.current = bookings.reduce((highest, item) => {
+      const sequence = Number(String(item.id).replace(/^BK-/, ""));
+      return Number.isFinite(sequence) ? Math.max(highest, sequence) : highest;
+    }, bookingSequence.current);
+    const newBookingWithDetails = createBookingRequest({
       ...booking,
-      id: tempId,
-      status: "Approved"
-    };
-
-    try {
-      const res = await fetch(`${API_URL}/bookings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newBookingWithDetails)
-      });
-      if (res.ok) {
-        const savedBooking = await res.json();
-        setBookings(prev => {
-          const updated = [savedBooking, ...prev];
-          localStorage.setItem("hall_bookings", JSON.stringify(updated));
-          return updated;
-        });
-      } else {
-        bookingFallback(newBookingWithDetails);
-      }
-    } catch (err) {
-      bookingFallback(newBookingWithDetails);
-    }
+      id: `BK-${String(++bookingSequence.current).padStart(6, "0")}`,
+      staffUserId: currentSession.id,
+    });
+    bookingFallback(newBookingWithDetails);
   };
 
   const bookingFallback = (newBookingWithDetails) => {
@@ -481,76 +382,124 @@ function App() {
     localStorage.setItem("hall_bookings", JSON.stringify(updated));
   };
 
-  const handleUpdateBookingStatus = async (bookingId, status, rejectionReason = "") => {
-    const patchBody = { status, rejectionReason };
-    if (status === "Approved") {
-      patchBody.approvalDate = new Date().toISOString();
-    }
-
-    try {
-      const res = await fetch(`${API_URL}/bookings/${bookingId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patchBody)
-      });
-      if (res.ok) {
-        const updatedBooking = await res.json();
-        setBookings(prev => {
-          const updated = prev.map(b => b.id === bookingId 
-            ? { ...updatedBooking, ...(status === "Approved" ? { approvalDate: patchBody.approvalDate } : {}) } 
-            : b
-          );
-          localStorage.setItem("hall_bookings", JSON.stringify(updated));
-          return updated;
-        });
-      } else {
-        updateStatusFallback(bookingId, status, rejectionReason);
-      }
-    } catch (err) {
-      updateStatusFallback(bookingId, status, rejectionReason);
-    }
-  };
-
-  const updateStatusFallback = (bookingId, status, rejectionReason) => {
-    const updated = bookings.map(b => {
-      if (b.id === bookingId) {
-        return { 
-          ...b, 
-          status, 
-          rejectionReason, 
-          ...(status === "Approved" ? { approvalDate: new Date().toISOString() } : {}) 
-        };
-      }
-      return b;
-    });
+  const updateBookingFallback = (bookingId, updatedBooking) => {
+    const updated = bookings.map((booking) =>
+      booking.id === bookingId ? updatedBooking : booking
+    );
     setBookings(updated);
     localStorage.setItem("hall_bookings", JSON.stringify(updated));
   };
 
-  const handleDeleteUser = async (userId) => {
-    const userToDelete = users.find(u => u.id === userId);
-    if (!userToDelete) return;
-
-    try {
-      const res = await fetch(`${API_URL}/users/${userId}`, {
-        method: "DELETE"
-      });
-      if (res.ok) {
-        setUsers(prev => prev.filter(u => u.id !== userId));
-      } else {
-        deleteUserFallback(userId);
-      }
-    } catch (err) {
-      deleteUserFallback(userId);
+  const handleManagerBookingAction = (bookingId, action, reason = "") => {
+    if (currentSession?.role !== "manager") {
+      return { error: "Only the Manager can review booking requests." };
     }
 
-    // Force log out if the current session user got deleted
-    if (currentUser && currentUser.toLowerCase() === userToDelete.username.toLowerCase()) {
-      setCurrentUser(null);
-      localStorage.removeItem("hall_current_user");
-      if (currentView === "dashboard") {
-        setCurrentView("home");
-      }
+    const booking = bookings.find((item) => item.id === bookingId);
+    if (!booking) return { error: "Booking request not found." };
+
+    const result = transitionManagerBooking(booking, action, reason, bookings);
+    if (result.error) return result;
+
+    updateBookingFallback(bookingId, result.booking);
+    return { success: true };
+  };
+
+  const handleHeadBookingAction = (bookingId, action, reason = "") => {
+    if (currentSession?.role !== "head") {
+      return { error: "Only the Head can decide forwarded requests." };
+    }
+
+    const booking = bookings.find((item) => item.id === bookingId);
+    if (!booking) return { error: "Booking request not found." };
+
+    const result = transitionHeadBooking(booking, action, reason, bookings);
+    if (result.error) return result;
+
+    updateBookingFallback(bookingId, result.booking);
+    return { success: true };
+  };
+
+  const handleResubmitBooking = (bookingId, changes) => {
+    if (currentSession?.role !== "staff") {
+      return { error: "Only Staff can update their returned booking requests." };
+    }
+
+    const booking = bookings.find(
+      (item) =>
+        item.id === bookingId &&
+        item.staffUserId === currentSession.id
+    );
+    if (!booking) return { error: "Booking request not found." };
+
+    const result = resubmitReturnedBooking(
+      booking,
+      changes,
+      currentSession.staffId
+    );
+    if (result.error) return result;
+
+    updateBookingFallback(bookingId, result.booking);
+    return { success: true };
+  };
+
+  const handleAddUser = (userData) => {
+    if (currentSession?.role !== "manager") return { error: "Only the Manager can manage Staff accounts." };
+    const staffId = String(userData.staffId || "").trim();
+    if (!staffId) return { error: "A Staff ID is required." };
+    if ([DEMO_MANAGER.username, DEMO_HEAD.username].includes(staffId.toLowerCase())) {
+      return { error: "That Staff ID is reserved for a demo role account." };
+    }
+    if (users.some((user) => user.staffId.toLowerCase() === staffId.toLowerCase())) {
+      return { error: "That Staff ID is already in use." };
+    }
+
+    userSequence.current = users.reduce((highest, user) => {
+      const match = String(user.id).match(/^USR-(\d+)$/);
+      return match ? Math.max(highest, Number(match[1])) : highest;
+    }, userSequence.current);
+    const newUser = {
+      ...userData,
+      staffId,
+      id: `USR-${String(++userSequence.current).padStart(3, "0")}`,
+      username: userData.name,
+      role: "staff",
+    };
+    const updated = [...users, newUser];
+    setUsers(updated);
+    localStorage.setItem("hall_users", JSON.stringify(updated));
+    return { success: true };
+  };
+
+  const handleUpdateUser = (userId, userData) => {
+    if (currentSession?.role !== "manager") return { error: "Only the Manager can manage Staff accounts." };
+    const staffId = String(userData.staffId || "").trim();
+    if (!staffId) return { error: "A Staff ID is required." };
+    if ([DEMO_MANAGER.username, DEMO_HEAD.username].includes(staffId.toLowerCase())) {
+      return { error: "That Staff ID is reserved for a demo role account." };
+    }
+    if (users.some((user) => user.id !== userId && user.staffId.toLowerCase() === staffId.toLowerCase())) {
+      return { error: "That Staff ID is already in use." };
+    }
+
+    const updated = users.map((user) =>
+      user.id === userId
+        ? { ...user, ...userData, staffId, username: userData.name, role: "staff" }
+        : user
+    );
+    setUsers(updated);
+    localStorage.setItem("hall_users", JSON.stringify(updated));
+    return { success: true };
+  };
+
+  const handleDeleteUser = (userId) => {
+    if (currentSession?.role !== "manager") return;
+    const userToDelete = users.find(u => u.id === userId);
+    if (!userToDelete) return;
+    deleteUserFallback(userId);
+
+    if (currentSession.id === userToDelete.id) {
+      handleLogout();
     }
   };
 
@@ -561,31 +510,18 @@ function App() {
   };
 
   const handleAddHall = async (hallData) => {
-    try {
-      const res = await fetch(`${API_URL}/halls`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(hallData)
-      });
-      if (res.ok) {
-        const newHall = await res.json();
-        setHalls(prev => {
-          const updated = [...prev, newHall];
-          localStorage.setItem("hall_halls", JSON.stringify(updated));
-          return updated;
-        });
-      } else {
-        addHallFallback(hallData);
-      }
-    } catch (err) {
-      addHallFallback(hallData);
-    }
+    if (currentSession?.role !== "manager") return;
+    addHallFallback(hallData);
   };
 
   const addHallFallback = (hallData) => {
+    hallSequence.current = halls.reduce((highest, hall) => {
+      const sequence = Number(String(hall._id).replace(/^hall-/, ""));
+      return Number.isFinite(sequence) ? Math.max(highest, sequence) : highest;
+    }, hallSequence.current);
     const newHall = {
       ...hallData,
-      _id: "hall-" + Math.random().toString(36).substr(2, 6).toUpperCase()
+      _id: `hall-${String(++hallSequence.current).padStart(6, "0")}`
     };
     const updated = [...halls, newHall];
     setHalls(updated);
@@ -593,25 +529,8 @@ function App() {
   };
 
   const handleEditHall = async (hallId, updatedFields) => {
-    try {
-      const res = await fetch(`${API_URL}/halls/${hallId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updatedFields)
-      });
-      if (res.ok) {
-        const updatedHall = await res.json();
-        setHalls(prev => {
-          const updated = prev.map(h => h._id === hallId ? updatedHall : h);
-          localStorage.setItem("hall_halls", JSON.stringify(updated));
-          return updated;
-        });
-      } else {
-        editHallFallback(hallId, updatedFields);
-      }
-    } catch (err) {
-      editHallFallback(hallId, updatedFields);
-    }
+    if (currentSession?.role !== "manager") return;
+    editHallFallback(hallId, updatedFields);
   };
 
   const editHallFallback = (hallId, updatedFields) => {
@@ -626,22 +545,8 @@ function App() {
   };
 
   const handleDeleteHall = async (hallId) => {
-    try {
-      const res = await fetch(`${API_URL}/halls/${hallId}`, {
-        method: "DELETE"
-      });
-      if (res.ok) {
-        setHalls(prev => {
-          const updated = prev.filter(h => h._id !== hallId);
-          localStorage.setItem("hall_halls", JSON.stringify(updated));
-          return updated;
-        });
-      } else {
-        deleteHallFallback(hallId);
-      }
-    } catch (err) {
-      deleteHallFallback(hallId);
-    }
+    if (currentSession?.role !== "manager") return;
+    deleteHallFallback(hallId);
   };
 
   const deleteHallFallback = (hallId) => {
@@ -650,25 +555,37 @@ function App() {
     localStorage.setItem("hall_halls", JSON.stringify(updated));
   };
 
+  const handleViewChange = (view) => {
+    if (view === "dashboard" && currentSession?.role !== "staff") return;
+    if (view === "manager-dashboard" && currentSession?.role !== "manager") return;
+    if (view === "head-dashboard" && currentSession?.role !== "head") return;
+    if (view === "login" && currentSession) return;
+    setCurrentView(view);
+  };
+
   return (
     <div className="app-container">
-      {currentView !== "admin" && currentView !== "admin-dashboard" && currentView !== "login" && (
+      {!["admin-dashboard", "manager-dashboard", "head-dashboard", "login"].includes(currentView) && (
         <Navbar 
           currentView={currentView} 
-          onViewChange={setCurrentView} 
-          currentUser={currentUser}
+          onViewChange={handleViewChange}
+          currentUser={currentSession?.displayName || null}
+          currentRole={currentRole}
           onLogout={handleLogout}
         />
       )}
       
-      {currentView === "admin-dashboard" && (
+      {currentView === "manager-dashboard" && currentSession?.role === "manager" && (
         <AdminDashboard 
           currentAdmin={currentAdmin}
           bookings={bookings}
           users={users}
+          departments={departments}
           loginHistory={loginHistory}
           onLogout={handleLogout}
-          onUpdateBookingStatus={handleUpdateBookingStatus}
+          onManagerBookingAction={handleManagerBookingAction}
+          onAddUser={handleAddUser}
+          onUpdateUser={handleUpdateUser}
           onDeleteUser={handleDeleteUser}
           halls={halls}
           onAddHall={handleAddHall}
@@ -681,20 +598,35 @@ function App() {
         />
       )}
 
+      {currentView === "head-dashboard" && currentSession?.role === "head" && (
+        <HeadDashboard
+          currentHead={currentSession.displayName}
+          bookings={bookings}
+          onDecideBooking={handleHeadBookingAction}
+          onLogout={handleLogout}
+          onBackHome={() => {
+            window.history.pushState({}, "", "/");
+            setCurrentView("home");
+          }}
+        />
+      )}
+
       {currentView === "login" && (
         <LoginPage 
           onBackHome={() => {
-            setCurrentView("home");
+            handleViewChange("home");
           }} 
-          onLoginSuccess={handleUnifiedLogin}
+          onLoginSuccess={handleLogin}
         />
       )}
       
       {currentView === "home" && (
         <Home 
-          onViewChange={setCurrentView} 
+          onViewChange={handleViewChange}
           onSubmitBooking={handleNewBooking} 
           currentUser={currentUser}
+          currentRole={currentRole}
+          staffProfile={currentRole === "staff" ? currentSession : null}
           bookings={bookings}
           halls={halls}
         />
@@ -703,26 +635,32 @@ function App() {
       {currentView === "browse" && (
         <Browse 
           currentUser={currentUser}
+          currentRole={currentRole}
+          staffProfile={currentRole === "staff" ? currentSession : null}
           onSubmitBooking={handleNewBooking} 
-          onViewChange={setCurrentView}
+          onViewChange={handleViewChange}
           bookings={bookings}
           halls={halls}
         />
       )}
 
-      {currentView === "dashboard" && (
+      {currentView === "dashboard" && currentSession?.role === "staff" && (
         <UserDashboard 
           currentUser={currentUser}
+          staffUserId={currentSession?.id}
+          staffId={currentSession?.staffId}
           bookings={bookings}
-          onBackHome={() => setCurrentView("home")}
+          halls={halls}
+          onResubmitBooking={handleResubmitBooking}
+          onBackHome={() => handleViewChange("home")}
         />
       )}
       {currentView === "about" && (
-        <About onViewChange={setCurrentView} />
+        <About onViewChange={handleViewChange} />
       )}
 
-      {currentView !== "admin-dashboard" && (
-        <Footer onViewChange={setCurrentView} currentView={currentView} />
+      {!["admin-dashboard", "manager-dashboard", "head-dashboard", "login"].includes(currentView) && (
+        <Footer onViewChange={handleViewChange} currentView={currentView} />
       )}
     </div>
   );
