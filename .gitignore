@@ -1,16 +1,6 @@
-# Dependency directories
-node_modules/
-**/node_modules/
-
-# Environment files
+node_modules
+dist
 .env
-**/.env
-.env*.local
-
-# Build directories
-dist/
-**/dist/
-
-# System / Log files
+.env.local
+legacy-hall-booking
 .DS_Store
-*.log

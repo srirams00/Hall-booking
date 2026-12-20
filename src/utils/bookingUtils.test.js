@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  findConflictingSlot,
+  formatTime12h,
+  isValidTimeRange,
+  rangesOverlap,
+  resolveLoginEmail,
+  timeToMinutes,
+  validateBookingFacultyFields,
+} from './bookingUtils.js'
+
+test('resolveLoginEmail appends domain for short department IDs and preserves full emails', () => {
+  assert.equal(resolveLoginEmail('CS'), 'cs@sjc-hall.local')
+  assert.equal(resolveLoginEmail('  Manager  '), 'manager@sjc-hall.local')
+  assert.equal(resolveLoginEmail('principal@sjc.edu'), 'principal@sjc.edu')
+  assert.equal(resolveLoginEmail(''), '')
+})
+
+test('timeToMinutes and formatTime12h handle HH:MM and HH:MM:SS', () => {
+  assert.equal(timeToMinutes('09:30'), 570)
+  assert.equal(timeToMinutes('14:15:00'), 855)
+  assert.equal(timeToMinutes('25:00'), null)
+  assert.equal(formatTime12h('00:00'), '12:00 AM')
+  assert.equal(formatTime12h('12:30:00'), '12:30 PM')
+  assert.equal(formatTime12h('16:05'), '4:05 PM')
+})
+
+test('isValidTimeRange and rangesOverlap detect valid and overlapping ranges', () => {
+  assert.equal(isValidTimeRange('09:00', '11:00'), true)
+  assert.equal(isValidTimeRange('11:00', '09:00'), false)
+  assert.equal(isValidTimeRange('10:00', '10:00'), false)
+
+  assert.equal(rangesOverlap('09:00', '11:00', '10:30', '12:00'), true)
+  assert.equal(rangesOverlap('09:00', '11:00', '11:00', '13:00'), false)
+})
+
+test('findConflictingSlot ignores self, declined, other halls, and other dates', () => {
+  const existing = [
+    {
+      id: 'b-1',
+      hall_id: 'h-1',
+      event_date: '2026-12-25',
+      start_time: '10:00:00',
+      end_time: '12:00:00',
+      status: 'approved',
+    },
+    {
+      id: 'b-2',
+      hall_id: 'h-1',
+      event_date: '2026-12-25',
+      start_time: '14:00:00',
+      end_time: '16:00:00',
+      status: 'declined',
+    },
+  ]
+
+  assert.equal(
+    findConflictingSlot(
+      { id: 'b-3', hall_id: 'h-1', event_date: '2026-12-25', start_time: '11:00', end_time: '13:00' },
+      existing
+    )?.id,
+    'b-1'
+  )
+  assert.equal(
+    findConflictingSlot(
+      { id: 'b-1', hall_id: 'h-1', event_date: '2026-12-25', start_time: '10:00', end_time: '12:00' },
+      existing
+    ),
+    null
+  )
+  assert.equal(
+    findConflictingSlot(
+      { id: 'b-4', hall_id: 'h-1', event_date: '2026-12-25', start_time: '14:30', end_time: '15:30' },
+      existing
+    ),
+    null
+  )
+  assert.equal(
+    findConflictingSlot(
+      { id: 'b-5', hall_id: 'h-2', event_date: '2026-12-25', start_time: '10:00', end_time: '12:00' },
+      existing
+    ),
+    null
+  )
+})
+
+test('validateBookingFacultyFields validates name, ID, email, and 10-digit phone', () => {
+  const valid = { facultyName: 'Dr. Kumar', facultyId: 'FAC-102', email: 'kumar@sjc.edu', phone: '9876543210' }
+  assert.equal(validateBookingFacultyFields(valid), '')
+  assert.match(validateBookingFacultyFields({ ...valid, facultyName: ' ' }), /name/i)
+  assert.match(validateBookingFacultyFields({ ...valid, facultyId: '' }), /ID/i)
+  assert.match(validateBookingFacultyFields({ ...valid, email: 'bad-email' }), /email/i)
+  assert.match(validateBookingFacultyFields({ ...valid, phone: '12345' }), /10 digits/i)
+})

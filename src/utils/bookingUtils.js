@@ -1,0 +1,134 @@
+export const BOOKING_STATUS = {
+  pending: 'pending',
+  approved: 'approved',
+  declined: 'declined',
+  rescheduled: 'rescheduled',
+  cancelled: 'cancelled',
+}
+
+export const STATUS_META = {
+  pending: { label: 'Pending Review', className: 'bg-amber-50 text-amber-900 ring-amber-200' },
+  approved: { label: 'Approved', className: 'bg-emerald-50 text-emerald-900 ring-emerald-200' },
+  declined: { label: 'Declined', className: 'bg-rose-50 text-rose-900 ring-rose-200' },
+  rescheduled: { label: 'Action Needed', className: 'bg-[#BFDBFE] text-[#0B1F52] ring-[#93C5FD]' },
+  cancelled: { label: 'Cancelled', className: 'bg-slate-100 text-slate-600 ring-slate-200' },
+}
+
+export function resolveLoginEmail(loginId, domain = 'sjc-hall.local') {
+  const cleaned = String(loginId || '').trim().toLowerCase()
+  if (!cleaned) return ''
+  return cleaned.includes('@') ? cleaned : `${cleaned}@${domain}`
+}
+
+export function timeToMinutes(timeStr) {
+  if (!timeStr) return null
+  const match = String(timeStr).trim().match(/^(\d{2}):(\d{2})(?::\d{2})?$/)
+  if (!match) return null
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours > 23 || minutes > 59) return null
+  return hours * 60 + minutes
+}
+
+export function formatTime12h(timeStr) {
+  const total = timeToMinutes(timeStr)
+  if (total === null) return String(timeStr || '')
+  const hours24 = Math.floor(total / 60)
+  const minutes = String(total % 60).padStart(2, '0')
+  const period = hours24 >= 12 ? 'PM' : 'AM'
+  const hours12 = hours24 % 12 || 12
+  return `${hours12}:${minutes} ${period}`
+}
+
+export function formatDate(dateStr) {
+  if (!dateStr) return ''
+  const [y, m, d] = String(dateStr).slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return String(dateStr)
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+export function isValidTimeRange(startTime, endTime) {
+  const start = timeToMinutes(startTime)
+  const end = timeToMinutes(endTime)
+  return start !== null && end !== null && start < end
+}
+
+export function rangesOverlap(startA, endA, startB, endB) {
+  const a1 = timeToMinutes(startA)
+  const a2 = timeToMinutes(endA)
+  const b1 = timeToMinutes(startB)
+  const b2 = timeToMinutes(endB)
+  if ([a1, a2, b1, b2].some((v) => v === null)) return false
+  return a1 < b2 && b1 < a2
+}
+
+export function findConflictingSlot(candidate, existingBookings) {
+  return (
+    existingBookings.find(
+      (b) =>
+        b.id !== candidate.id &&
+        b.status === BOOKING_STATUS.approved &&
+        b.hall_id === candidate.hall_id &&
+        b.event_date === candidate.event_date &&
+        rangesOverlap(candidate.start_time, candidate.end_time, b.start_time, b.end_time)
+    ) || null
+  )
+}
+
+export function validateBookingFacultyFields({ facultyName, facultyId, email, phone }) {
+  if (!String(facultyName || '').trim()) return 'Faculty name is required.'
+  if (!String(facultyId || '').trim()) return 'Faculty ID is required.'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())) {
+    return 'Enter a valid faculty email ID.'
+  }
+  if (!/^[0-9]{10}$/.test(String(phone || '').trim())) {
+    return 'Faculty phone number must be exactly 10 digits.'
+  }
+  return ''
+}
+
+export async function exportMonthlyReportPdf({ bookings, monthLabel, title = 'SJC Hall Booking Report' }) {
+  const { jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ orientation: 'landscape' })
+  doc.setFontSize(16)
+  doc.text(title, 14, 16)
+  doc.setFontSize(10)
+  doc.text(`Period: ${monthLabel}  |  Total records: ${bookings.length}`, 14, 23)
+
+  const headers = ['Code', 'Hall', 'Department', 'Event', 'Date', 'Time', 'Audience', 'Status']
+  const colX = [14, 38, 82, 126, 178, 206, 245, 265]
+  let y = 33
+
+  doc.setFont(undefined, 'bold')
+  doc.setFontSize(9)
+  headers.forEach((h, i) => doc.text(h, colX[i], y))
+  y += 3
+  doc.line(14, y, 285, y)
+  y += 6
+
+  doc.setFont(undefined, 'normal')
+  bookings.forEach((b) => {
+    if (y > 190) {
+      doc.addPage()
+      y = 20
+    }
+    const row = [
+      b.booking_code || '-',
+      String(b.hall?.name || b.hall_name || '-').slice(0, 22),
+      String(b.department?.name || b.department?.code || '-').slice(0, 22),
+      String(b.event_title || '-').slice(0, 26),
+      formatDate(b.event_date),
+      `${formatTime12h(b.start_time)}-${formatTime12h(b.end_time)}`,
+      String(b.expected_audience ?? '-'),
+      String(b.status || '-').toUpperCase(),
+    ]
+    row.forEach((cell, i) => doc.text(cell, colX[i], y))
+    y += 7
+  })
+
+  doc.save(`sjc-hall-report-${monthLabel.replace(/\s+/g, '-').toLowerCase()}.pdf`)
+}
