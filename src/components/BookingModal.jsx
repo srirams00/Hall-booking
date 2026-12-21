@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react'
-import { Calendar, Clock, CheckCircle, WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  CheckCircle,
+  Clock,
+  Info,
+} from '@phosphor-icons/react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { Dialog } from './ui/dialog'
-import { Button } from './ui/button'
-import { Input, Alert } from './ui/primitives'
+import { getHallImage } from '../utils/hallImages'
 import {
   formatDate,
   formatTime12h,
@@ -13,47 +18,229 @@ import {
   rangesOverlap,
   validateBookingFacultyFields,
 } from '../utils/bookingUtils'
+import {
+  getCalendarDays,
+  getDateSessionAvailability,
+  toLocalDateString,
+} from '../utils/availabilityUtils'
+import { cn } from '../lib/utils'
+import { Dialog } from './ui/dialog'
+import { Button } from './ui/button'
+import { Input, Alert } from './ui/primitives'
 
-const todayStr = () => new Date().toISOString().split('T')[0]
+const SESSION_LABELS = {
+  morning: 'Morning (until 1:00 PM)',
+  afternoon: 'Afternoon (from 1:00 PM)',
+}
+
+const SESSION_COLORS = {
+  available: 'bg-emerald-500',
+  approved: 'bg-rose-500',
+  pending: 'bg-amber-400',
+}
+
+const STATUS_LABELS = {
+  approved: 'Booked',
+  pending: 'Waiting for manager',
+}
+
+const SESSION_STATUS_LABELS = {
+  available: 'Available',
+  approved: 'Booked',
+  pending: 'Waiting',
+}
+
+const getToday = () => toLocalDateString(new Date())
+
+const getMonthRange = (monthDate) => ({
+  from: toLocalDateString(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1)),
+  to: toLocalDateString(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0)),
+})
 
 export default function BookingModal({ hall, onClose, onBooked }) {
   const { profile } = useAuth()
   const navigate = useNavigate()
-  const [date, setDate] = useState(todayStr)
-  const [startTime, setStartTime] = useState('09:30')
-  const [endTime, setEndTime] = useState('12:30')
+  const today = getToday()
+  const [step, setStep] = useState(1)
+  const [date, setDate] = useState(today)
+  const [displayMonth, setDisplayMonth] = useState(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), 1)
+  })
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [facultyName, setFacultyName] = useState('')
   const [facultyId, setFacultyId] = useState('')
   const [facultyEmail, setFacultyEmail] = useState('')
   const [facultyPhone, setFacultyPhone] = useState(profile?.phone || '')
   const [eventTitle, setEventTitle] = useState('')
   const [expectedAudience, setExpectedAudience] = useState('')
-  const [approvedSlots, setApprovedSlots] = useState([])
+  const [calendarSlots, setCalendarSlots] = useState([])
+  const [availabilityLoading, setAvailabilityLoading] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState('')
+  const [availabilityNotice, setAvailabilityNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
+  const monthRange = useMemo(() => getMonthRange(displayMonth), [displayMonth])
+  const calendarDays = useMemo(() => getCalendarDays(displayMonth), [displayMonth])
+  const monthLabel = displayMonth.toLocaleDateString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+  })
+
   useEffect(() => {
-    if (!hall || !supabase) return
+    if (!hall || !supabase) {
+      setCalendarSlots([])
+      setAvailabilityError('Availability is unavailable until the booking service is configured.')
+      setAvailabilityLoading(false)
+      return
+    }
+
     let active = true
-    supabase
-      .rpc('get_approved_slots', { p_hall_id: hall.id, p_from_date: todayStr() })
-      .then(({ data }) => {
-        if (active) setApprovedSlots(data || [])
-      })
-    return () => { active = false }
-  }, [hall])
+    const loadAvailability = async () => {
+      setCalendarSlots([])
+      setAvailabilityError('')
+      setAvailabilityNotice('')
+      setAvailabilityLoading(true)
+
+      try {
+        const { data, error: fetchError } = await supabase.rpc('get_hall_calendar_slots', {
+          p_hall_id: hall.id,
+          p_from_date: monthRange.from,
+          p_to_date: monthRange.to,
+        })
+
+        if (!active) return
+
+        if (fetchError?.code === 'PGRST202') {
+          setAvailabilityNotice(
+            'Waiting requests may not appear until the calendar availability update is applied.'
+          )
+          const [approvedResult, pendingResult] = await Promise.all([
+            supabase.rpc('get_approved_slots', {
+              p_hall_id: hall.id,
+              p_from_date: monthRange.from,
+            }),
+            profile?.id
+              ? supabase
+                  .from('bookings')
+                  .select('event_date, start_time, end_time, status')
+                  .eq('hall_id', hall.id)
+                  .eq('status', 'pending')
+                  .gte('event_date', monthRange.from)
+                  .lte('event_date', monthRange.to)
+              : Promise.resolve({ data: [], error: null }),
+          ])
+
+          if (!active) return
+
+          if (approvedResult.error || pendingResult.error) {
+            setAvailabilityError(
+              [approvedResult.error, pendingResult.error]
+                .filter(Boolean)
+                .map((requestError) => requestError.message)
+                .join(' ')
+            )
+          }
+
+          if (approvedResult.error) {
+            setCalendarSlots([])
+          } else {
+            const approvedSlots = (approvedResult.data || [])
+              .filter((slot) => slot.event_date <= monthRange.to)
+              .map((slot) => ({
+                event_date: slot.event_date,
+                start_time: slot.start_time,
+                end_time: slot.end_time,
+                status: 'approved',
+              }))
+            setCalendarSlots([...approvedSlots, ...(pendingResult.data || [])])
+          }
+        } else if (fetchError) {
+          setAvailabilityError(fetchError.message)
+          setCalendarSlots([])
+        } else {
+          setCalendarSlots(data || [])
+        }
+      } catch (requestError) {
+        if (!active) return
+        setAvailabilityError(
+          requestError instanceof Error ? requestError.message : 'Failed to load hall availability.'
+        )
+      } finally {
+        if (active) setAvailabilityLoading(false)
+      }
+    }
+
+    loadAvailability()
+
+    return () => {
+      active = false
+    }
+  }, [hall, monthRange, profile?.id])
 
   if (!hall) return null
 
   const departmentName = profile?.department?.name || ''
-  const slotsForDate = approvedSlots.filter((s) => s.event_date === date)
-  const conflict =
-    isValidTimeRange(startTime, endTime) &&
-    slotsForDate.find((s) => rangesOverlap(startTime, endTime, s.start_time, s.end_time))
+  const slotsForDate = calendarSlots
+    .filter((slot) => slot.event_date === date)
+    .sort((a, b) => a.start_time.localeCompare(b.start_time))
+  const approvedSlotsForDate = slotsForDate.filter((slot) => slot.status === 'approved')
+  const pendingSlotsForDate = slotsForDate.filter((slot) => slot.status === 'pending')
+  const validTimeRange = isValidTimeRange(startTime, endTime)
+  const conflict = validTimeRange
+    ? approvedSlotsForDate.find((slot) =>
+        rangesOverlap(startTime, endTime, slot.start_time, slot.end_time)
+      )
+    : null
+  const pendingOverlap = validTimeRange
+    ? pendingSlotsForDate.find((slot) =>
+        rangesOverlap(startTime, endTime, slot.start_time, slot.end_time)
+      )
+    : null
+  const calendarAvailability = getDateSessionAvailability(calendarSlots, date)
+  const previousMonth = new Date(displayMonth.getFullYear(), displayMonth.getMonth() - 1, 1)
+  const canGoBack =
+    previousMonth.getFullYear() > new Date().getFullYear() ||
+    (previousMonth.getFullYear() === new Date().getFullYear() &&
+      previousMonth.getMonth() >= new Date().getMonth())
 
-  const timeSlotLabel = isValidTimeRange(startTime, endTime)
-    ? `${formatTime12h(startTime)} – ${formatTime12h(endTime)}`
-    : 'Select a valid time range'
+  const changeMonth = (offset) => {
+    const nextMonth = new Date(displayMonth.getFullYear(), displayMonth.getMonth() + offset, 1)
+    setDisplayMonth(nextMonth)
+    setDate('')
+    setStartTime('')
+    setEndTime('')
+    setError('')
+  }
+
+  const handleContinue = () => {
+    setError('')
+    if (!profile) {
+      navigate('/login')
+      return
+    }
+    if (profile.role !== 'department') {
+      setError('Only department accounts can submit booking requests.')
+      return
+    }
+    if (!date) {
+      setError('Choose an available date on the calendar.')
+      return
+    }
+    if (!validTimeRange) {
+      setError('Choose a valid start and end time.')
+      return
+    }
+    if (conflict) {
+      setError(
+        `This time overlaps an approved booking (${formatTime12h(conflict.start_time)} – ${formatTime12h(conflict.end_time)}).`
+      )
+      return
+    }
+    setStep(2)
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -67,12 +254,16 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       setError('Only department accounts can submit booking requests.')
       return
     }
-    if (!isValidTimeRange(startTime, endTime)) {
-      setError('End time must be after start time.')
+    if (!date || !validTimeRange) {
+      setError('Choose a date and a valid time range.')
+      setStep(1)
       return
     }
     if (conflict) {
-      setError(`This slot overlaps with "${conflict.event_title}" (${formatTime12h(conflict.start_time)} – ${formatTime12h(conflict.end_time)}).`)
+      setError(
+        `This time overlaps an approved booking (${formatTime12h(conflict.start_time)} – ${formatTime12h(conflict.end_time)}).`
+      )
+      setStep(1)
       return
     }
     const facultyError = validateBookingFacultyFields({
@@ -90,28 +281,42 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       return
     }
     const audience = Number(expectedAudience)
-    if (!Number.isInteger(audience) || audience < 1) {
-      setError('Expected audience count must be a positive whole number.')
+    if (!Number.isInteger(audience) || audience < 1 || audience > hall.capacity) {
+      setError(`Expected audience count must be between 1 and ${hall.capacity}.`)
+      return
+    }
+    if (!supabase) {
+      setError('The booking service is not configured.')
       return
     }
 
     setSubmitting(true)
-    const { error: insertError } = await supabase.from('bookings').insert({
-      hall_id: hall.id,
-      department_id: profile.department_id,
-      created_by: profile.id,
-      event_date: date,
-      start_time: startTime,
-      end_time: endTime,
-      event_title: eventTitle.trim(),
-      expected_audience: audience,
-      contact_name: facultyName.trim(),
-      faculty_id: facultyId.trim(),
-      contact_email: facultyEmail.trim().toLowerCase(),
-      contact_phone: facultyPhone.trim(),
-      status: 'pending',
-    })
-    setSubmitting(false)
+    let insertError
+    try {
+      const result = await supabase.from('bookings').insert({
+        hall_id: hall.id,
+        department_id: profile.department_id,
+        created_by: profile.id,
+        event_date: date,
+        start_time: startTime,
+        end_time: endTime,
+        event_title: eventTitle.trim(),
+        expected_audience: audience,
+        contact_name: facultyName.trim(),
+        faculty_id: facultyId.trim(),
+        contact_email: facultyEmail.trim().toLowerCase(),
+        contact_phone: facultyPhone.trim(),
+        status: 'pending',
+      })
+      insertError = result.error
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error ? requestError.message : 'Failed to submit the booking request.'
+      )
+      return
+    } finally {
+      setSubmitting(false)
+    }
 
     if (insertError) {
       setError(insertError.message)
@@ -127,181 +332,319 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       onClose={onClose}
       title="Hall Booking Registration"
       subtitle={`${hall.name} — Capacity: ${hall.capacity} guests (${hall.has_ac ? 'AC' : 'Non-AC'})`}
-      maxWidth="max-w-2xl"
+      maxWidth="max-w-[min(96vw,1440px)]"
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F52]">
-              <Calendar size={15} weight="bold" className="text-[#1A5BFA]" /> Date
-            </span>
-            <Input type="date" min={todayStr()} value={date} onChange={(e) => setDate(e.target.value)} required />
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F52]">
-              <Clock size={15} weight="bold" className="text-[#1A5BFA]" /> Start
-            </span>
-            <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F52]">
-              <Clock size={15} weight="bold" className="text-[#1A5BFA]" /> End
-            </span>
-            <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
-          </label>
+      <form
+        onSubmit={step === 2 ? handleSubmit : (e) => e.preventDefault()}
+        className="flex flex-col gap-5"
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold sm:flex-nowrap sm:gap-3">
+          <span className={cn('rounded-full px-3 py-1.5 whitespace-nowrap', step === 1 ? 'bg-[#1A5BFA] text-white' : 'bg-[#EFF5FF] text-[#334E88]')}>
+            1. Date &amp; time
+          </span>
+          <span className="hidden h-px flex-1 bg-[#BFDBFE] sm:block" />
+          <span className={cn('rounded-full px-3 py-1.5 whitespace-nowrap', step === 2 ? 'bg-[#1A5BFA] text-white' : 'bg-[#EFF5FF] text-[#334E88]')}>
+            2. Faculty &amp; event
+          </span>
         </div>
 
-        {/* 1. Booking Summary */}
-        <section className="rounded-2xl border border-[#93C5FD] bg-[#BFDBFE]/45 p-4">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B1F52]">Booking Summary</h4>
-          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-            <div>
-              <dt className="text-xs text-[#334E88]">Hall Name</dt>
-              <dd className="font-bold text-[#0B1F52]">{hall.name}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[#334E88]">Selected Date</dt>
-              <dd className="font-bold text-[#0B1F52] tabular-nums">{formatDate(date)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[#334E88]">Time Slots</dt>
-              <dd className="font-bold text-[#0B1F52] tabular-nums">{timeSlotLabel}</dd>
-            </div>
-          </dl>
-          <div className="mt-3 border-t border-[#93C5FD]/60 pt-2.5 text-xs">
-            {conflict ? (
-              <p className="inline-flex items-center gap-1.5 font-semibold text-rose-700">
-                <WarningCircle size={15} weight="fill" />
-                Overlaps with &ldquo;{conflict.event_title}&rdquo; ({formatTime12h(conflict.start_time)} – {formatTime12h(conflict.end_time)})
-              </p>
-            ) : slotsForDate.length === 0 ? (
-              <p className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
-                <CheckCircle size={15} weight="fill" />
-                No conflicts — all day is currently open.
-              </p>
-            ) : (
-              <div className="text-[#0B1F52]">
-                <span className="font-semibold">Approved bookings on {formatDate(date)}:</span>
-                <ul className="mt-1 list-disc pl-4 tabular-nums">
-                  {slotsForDate.map((s, idx) => (
-                    <li key={idx}>
-                      {formatTime12h(s.start_time)} – {formatTime12h(s.end_time)} ({s.event_title})
-                    </li>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] xl:gap-8">
+          <aside className="flex min-w-0 flex-col gap-4">
+            <img
+              src={getHallImage(hall.image_key)}
+              alt={`${hall.name} hall`}
+              className="aspect-[16/10] w-full rounded-2xl border border-[#BFDBFE] object-cover"
+            />
+            <section className="flex flex-col gap-3">
+              <div>
+                <h4 className="text-lg font-bold text-[#0B1F52] sm:text-xl">{hall.name}</h4>
+                <p className="mt-1 text-sm text-[#334E88]">{hall.description || 'Hall details are not available.'}</p>
+              </div>
+              <div className="grid grid-cols-1 gap-2 text-sm min-[380px]:grid-cols-2">
+                <div className="rounded-xl bg-[#EFF5FF] p-3">
+                  <p className="text-xs text-[#334E88]">Capacity</p>
+                  <p className="font-bold text-[#0B1F52]">{hall.capacity} guests</p>
+                </div>
+                <div className="rounded-xl bg-[#EFF5FF] p-3">
+                  <p className="text-xs text-[#334E88]">Air conditioning</p>
+                  <p className="font-bold text-[#0B1F52]">{hall.has_ac ? 'Available' : 'Not available'}</p>
+                </div>
+              </div>
+              {hall.amenities?.length > 0 && (
+                <div>
+                  <h5 className="text-xs font-bold uppercase tracking-wide text-[#334E88]">Specifications</h5>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {hall.amenities.map((amenity) => (
+                      <span key={amenity} className="rounded-lg bg-[#EFF5FF] px-2.5 py-1 text-xs font-medium text-[#0B1F52]">
+                        {amenity}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {hall.did_you_know?.trim() && (
+                <div className="rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-4">
+                  <h5 className="flex items-center gap-2 text-sm font-bold text-[#0B1F52]">
+                    <Info size={17} weight="fill" className="text-[#1A5BFA]" />
+                    Did you know?
+                  </h5>
+                  <p className="mt-2 text-sm text-[#334E88]">{hall.did_you_know}</p>
+                </div>
+              )}
+            </section>
+          </aside>
+
+          <section className="min-w-0">
+            {step === 1 ? (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h4 className="text-lg font-bold text-[#0B1F52]">Choose a date</h4>
+                    <p className="text-xs text-[#334E88]">Select a day to see its booked and waiting times.</p>
+                  </div>
+                  <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+                    <button
+                      type="button"
+                      aria-label="Previous month"
+                      disabled={!canGoBack}
+                      onClick={() => changeMonth(-1)}
+                      className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#BFDBFE] text-[#0B1F52] transition hover:bg-[#EFF5FF] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ArrowLeft size={17} weight="bold" />
+                    </button>
+                    <p className="min-w-0 flex-1 text-center text-sm font-bold text-[#0B1F52] sm:min-w-32 sm:flex-none">{monthLabel}</p>
+                    <button
+                      type="button"
+                      aria-label="Next month"
+                      onClick={() => changeMonth(1)}
+                      className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#BFDBFE] text-[#0B1F52] transition hover:bg-[#EFF5FF]"
+                    >
+                      <ArrowRight size={17} weight="bold" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 text-center sm:gap-1.5">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayName) => (
+                    <span key={dayName} className="pb-1 text-[10px] font-semibold text-[#334E88] sm:text-[11px]">
+                      {dayName}
+                    </span>
                   ))}
-                </ul>
+                  {Array.from({ length: calendarDays[0]?.date.getDay() ?? 0 }, (_, index) => (
+                    <span key={`empty-${index}`} aria-hidden="true" />
+                  ))}
+                  {calendarDays.map((calendarDay) => {
+                    const availability = getDateSessionAvailability(calendarSlots, calendarDay.dateString)
+                    const isPast = calendarDay.dateString < today
+                    const disabled = isPast || availabilityLoading
+                    const accessibleStatus = `Morning ${availability.morning}, afternoon ${availability.afternoon}`
+                    return (
+                      <button
+                        key={calendarDay.dateString}
+                        type="button"
+                        disabled={disabled}
+                        aria-label={`${formatDate(calendarDay.dateString)}. ${accessibleStatus}`}
+                        aria-pressed={date === calendarDay.dateString}
+                        onClick={() => {
+                          setDate(calendarDay.dateString)
+                          setError('')
+                        }}
+                        className={cn(
+                          'relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold text-white transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA] sm:h-11',
+                          disabled && 'cursor-not-allowed opacity-30',
+                          !disabled && 'hover:brightness-95',
+                          date === calendarDay.dateString && 'z-10 ring-2 ring-[#0B1F52] ring-offset-1'
+                        )}
+                      >
+                        <span className="absolute inset-0 grid grid-cols-2" aria-hidden="true">
+                          <span className={SESSION_COLORS[availability.morning]} />
+                          <span className={SESSION_COLORS[availability.afternoon]} />
+                        </span>
+                        <span className="relative drop-shadow-sm">{calendarDay.date.getDate()}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[#334E88]">
+                  <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-emerald-500" /> Available</span>
+                  <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-rose-500" /> Approved booking</span>
+                  <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-amber-400" /> Waiting request</span>
+                </div>
+                <p className="text-[11px] text-[#334E88]">Each date is split into morning (until 1:00 PM) and afternoon sessions. Past dates are unavailable.</p>
+
+                {availabilityLoading && <p className="text-xs text-[#334E88]">Loading availability…</p>}
+                {availabilityError && <Alert tone="error">{availabilityError}</Alert>}
+                {availabilityNotice && <Alert tone="warning">{availabilityNotice}</Alert>}
+
+                {date && (
+                  <div className="rounded-xl border border-[#BFDBFE] bg-[#F8FAFF] p-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#0B1F52]">
+                      <Calendar size={16} weight="bold" className="text-[#1A5BFA]" />
+                      {formatDate(date)}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#334E88]">
+                      {Object.entries(calendarAvailability).map(([session, status]) => (
+                        <span key={session}>
+                          {SESSION_LABELS[session].split(' ')[0]}: {SESSION_STATUS_LABELS[status]}
+                        </span>
+                      ))}
+                    </div>
+                    {slotsForDate.length === 0 ? (
+                      <p className="mt-2 text-xs text-emerald-800">No existing requests or approved bookings on this date.</p>
+                    ) : (
+                      <ul className="mt-2 flex flex-col gap-1.5">
+                        {slotsForDate.map((slot, index) => (
+                          <li key={`${slot.status}-${slot.start_time}-${index}`} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 text-[#0B1F52]">
+                              <Clock size={14} weight="bold" />
+                              {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
+                            </span>
+                            <span className={cn(
+                              'rounded-full px-2 py-0.5 font-semibold',
+                              slot.status === 'approved' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'
+                            )}>
+                              {STATUS_LABELS[slot.status]}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1.5 text-sm">
+                    <span className="font-semibold text-[#0B1F52]">Starting time</span>
+                    <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                  </label>
+                  <label className="flex flex-col gap-1.5 text-sm">
+                    <span className="font-semibold text-[#0B1F52]">Ending time</span>
+                    <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+                  </label>
+                </div>
+                {conflict && (
+                  <Alert tone="error">
+                    This time overlaps an approved booking ({formatTime12h(conflict.start_time)} – {formatTime12h(conflict.end_time)}).
+                  </Alert>
+                )}
+                {pendingOverlap && (
+                  <Alert tone="info">
+                    A request for this time is waiting for manager review. You may still continue, but the manager will resolve any overlapping requests.
+                  </Alert>
+                )}
+                {error && <Alert tone="error">{error}</Alert>}
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="button"
+                    onClick={handleContinue}
+                    disabled={availabilityLoading || Boolean(availabilityError)}
+                    className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+                  >
+                    Continue booking
+                    <ArrowRight size={16} weight="bold" />
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-5">
+                <div>
+                  <h4 className="text-lg font-bold text-[#0B1F52]">Faculty and event information</h4>
+                  <p className="mt-1 text-xs text-[#334E88]">
+                    {hall.name} · {formatDate(date)} · {formatTime12h(startTime)} – {formatTime12h(endTime)}
+                  </p>
+                </div>
+
+                {!profile ? (
+                  <Alert tone="info" className="flex flex-wrap items-center justify-between gap-3">
+                    <span>Sign in with your Department ID to enter faculty and event details.</span>
+                    <Button type="button" size="sm" onClick={() => navigate('/login')}>Sign in</Button>
+                  </Alert>
+                ) : (
+                  <>
+                    <section className="flex flex-col gap-3">
+                      <h5 className="border-b border-[#BFDBFE] pb-1.5 text-xs font-bold uppercase tracking-wider text-[#334E88]">
+                        Faculty information
+                      </h5>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Faculty name</span>
+                          <Input required value={facultyName} onChange={(e) => setFacultyName(e.target.value)} placeholder="Enter faculty name" />
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Faculty ID</span>
+                          <Input required value={facultyId} onChange={(e) => setFacultyId(e.target.value)} placeholder="e.g. FAC-102" />
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Department</span>
+                          <Input value={departmentName || 'Unassigned'} readOnly disabled />
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Faculty email ID</span>
+                          <Input type="email" required value={facultyEmail} onChange={(e) => setFacultyEmail(e.target.value)} placeholder="faculty@sjc.edu" />
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Faculty phone number</span>
+                          <Input
+                            type="tel"
+                            required
+                            maxLength={10}
+                            value={facultyPhone}
+                            onChange={(e) => setFacultyPhone(e.target.value.replace(/\D/g, ''))}
+                            placeholder="10-digit mobile number"
+                          />
+                        </label>
+                      </div>
+                    </section>
+
+                    <section className="flex flex-col gap-3">
+                      <h5 className="border-b border-[#BFDBFE] pb-1.5 text-xs font-bold uppercase tracking-wider text-[#334E88]">
+                        Event information
+                      </h5>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Event title</span>
+                          <Input required value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} placeholder="e.g. National Seminar on AI" />
+                        </label>
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Expected audience count</span>
+                          <Input
+                            type="number"
+                            min="1"
+                            max={hall.capacity}
+                            required
+                            value={expectedAudience}
+                            onChange={(e) => setExpectedAudience(e.target.value)}
+                            placeholder={`Max ${hall.capacity}`}
+                          />
+                        </label>
+                      </div>
+                    </section>
+                  </>
+                )}
+
+                {error && <Alert tone="error">{error}</Alert>}
+                <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:flex-wrap sm:justify-between">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+                    onClick={() => { setStep(1); setError('') }}
+                  >
+                    <ArrowLeft size={16} weight="bold" />
+                    Back to calendar
+                  </Button>
+                  {profile && (
+                    <Button type="submit" disabled={submitting} className="min-h-11 w-full sm:min-h-10 sm:w-auto">
+                      {submitting ? 'Submitting…' : 'Submit booking request'}
+                      {!submitting && <CheckCircle size={16} weight="bold" />}
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
-          </div>
-          <p className="mt-2.5 text-xs italic text-[#334E88]">
-            Note: Please ensure all information is accurate before submitting.
-          </p>
-        </section>
-
-        {!profile ? (
-          <Alert tone="info" className="flex flex-wrap items-center justify-between gap-3">
-            <span>Sign in with your Department ID to enter faculty &amp; event details.</span>
-            <Button size="sm" onClick={() => navigate('/login')}>Sign In</Button>
-          </Alert>
-        ) : (
-          <>
-            {/* 2. Faculty Information */}
-            <section className="flex flex-col gap-3">
-              <h4 className="border-b border-[#BFDBFE] pb-1.5 text-xs font-bold uppercase tracking-wider text-[#334E88]">
-                Faculty Information
-              </h4>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Venue / Hall Name</span>
-                  <Input value={hall.name} readOnly disabled />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Faculty Name</span>
-                  <Input
-                    required
-                    value={facultyName}
-                    onChange={(e) => setFacultyName(e.target.value)}
-                    placeholder="Enter faculty name"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Faculty ID</span>
-                  <Input
-                    required
-                    value={facultyId}
-                    onChange={(e) => setFacultyId(e.target.value)}
-                    placeholder="e.g. FAC-102"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Department</span>
-                  <Input value={departmentName || 'Unassigned'} readOnly disabled />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Faculty Email ID</span>
-                  <Input
-                    type="email"
-                    required
-                    value={facultyEmail}
-                    onChange={(e) => setFacultyEmail(e.target.value)}
-                    placeholder="faculty@sjc.edu"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Faculty Phone Number</span>
-                  <Input
-                    type="tel"
-                    required
-                    maxLength={10}
-                    value={facultyPhone}
-                    onChange={(e) => setFacultyPhone(e.target.value.replace(/\D/g, ''))}
-                    placeholder="10-digit mobile number"
-                  />
-                </label>
-              </div>
-            </section>
-
-            {/* 3. Event Information */}
-            <section className="flex flex-col gap-3">
-              <h4 className="border-b border-[#BFDBFE] pb-1.5 text-xs font-bold uppercase tracking-wider text-[#334E88]">
-                Event Information
-              </h4>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Event Title</span>
-                  <Input
-                    required
-                    value={eventTitle}
-                    onChange={(e) => setEventTitle(e.target.value)}
-                    placeholder="e.g. National Seminar on AI"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-semibold text-[#0B1F52]">Expected Audience Count</span>
-                  <Input
-                    type="number"
-                    min="1"
-                    max={hall.capacity}
-                    required
-                    value={expectedAudience}
-                    onChange={(e) => setExpectedAudience(e.target.value)}
-                    placeholder={`Max ${hall.capacity}`}
-                  />
-                </label>
-              </div>
-            </section>
-          </>
-        )}
-
-        {error && <Alert tone="error">{error}</Alert>}
-
-        {profile && (
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={submitting || Boolean(conflict)}>
-              {submitting ? 'Submitting...' : 'Submit Request'}
-            </Button>
-          </div>
-        )}
+          </section>
+        </div>
       </form>
     </Dialog>
   )

@@ -126,19 +126,19 @@ export default function DepartmentDashboard() {
   return (
     <div>
       {/* Cobalt Header Band */}
-      <section className="bg-[#1A5BFA] py-8 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
-          <div>
-            <h1 className="text-3xl font-extrabold text-white">Department Bookings</h1>
-            <p className="mt-1 text-sm text-white/85">
-              {profile?.department?.name || profile?.display_name}
+      <section className="w-full bg-[#1A5BFA] py-6 text-white sm:py-8">
+        <div className="fluid-container flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <h1 className="fluid-page-title font-extrabold text-white">Department Bookings</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/85">
+              <span>{profile?.department?.name || profile?.display_name}</span>
               {profile?.department?.code ? (
-                <span className="ml-2 rounded bg-white/15 px-2 py-0.5 font-mono text-xs">{profile.department.code}</span>
+                <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-xs">{profile.department.code}</span>
               ) : null}
             </p>
           </div>
-          <Link to="/halls">
-            <Button variant="onBrand">
+          <Link to="/halls" className="w-full shrink-0 sm:w-auto">
+            <Button variant="onBrand" className="min-h-11 w-full sm:min-h-10 sm:w-auto">
               <Plus size={16} weight="bold" />
               New Booking Request
             </Button>
@@ -147,8 +147,8 @@ export default function DepartmentDashboard() {
       </section>
 
       {/* #BFDBFE KPI Strip */}
-      <section className="border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-3 px-4 py-4 sm:grid-cols-5 sm:px-6">
+      <section className="w-full border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
+        <div className="fluid-container grid grid-cols-2 gap-3 py-4 sm:grid-cols-3 lg:grid-cols-5">
           {[
             { label: 'Total Requests', value: counts.total },
             { label: 'Pending Review', value: counts.pending },
@@ -156,9 +156,9 @@ export default function DepartmentDashboard() {
             { label: 'Approved', value: counts.approved },
             { label: 'Declined', value: counts.declined },
           ].map((c) => (
-            <div key={c.label} className="rounded-xl border border-white bg-white/95 px-4 py-3">
+            <div key={c.label} className="rounded-xl border border-white bg-white/95 px-4 py-3 last:col-span-2 lg:last:col-span-1">
               <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
-              <p className="mt-0.5 font-[var(--font-display)] text-2xl font-extrabold text-[#0B1F52] tabular-nums">
+              <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
                 {c.value}
               </p>
             </div>
@@ -166,7 +166,7 @@ export default function DepartmentDashboard() {
         </div>
       </section>
 
-      <section className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6">
+      <section className="fluid-container flex flex-col gap-4 py-6 sm:py-8">
         {counts.rescheduled > 0 && (
           <Alert tone="info">
             <strong>Action needed:</strong> The Manager requested a date/time change on{' '}
@@ -179,71 +179,118 @@ export default function DepartmentDashboard() {
 
         <Card className="overflow-hidden">
           {loading ? (
-            <div className="flex flex-col gap-3 p-6">
+            <div className="flex flex-col gap-3 p-4 sm:p-6">
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
             </div>
           ) : bookings.length === 0 ? (
-            <div className="p-12 text-center">
+            <div className="p-8 text-center sm:p-12">
               <p className="text-sm font-semibold text-[#0B1F52]">No booking requests yet.</p>
               <Link to="/halls" className="mt-3 inline-block">
                 <Button size="sm">Browse halls to submit your first request</Button>
               </Link>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
-                <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
-                  <tr>
-                    <th className="px-4 py-3">Code</th>
-                    <th className="px-4 py-3">Hall</th>
-                    <th className="px-4 py-3">Event</th>
-                    <th className="px-4 py-3">Date &amp; Time</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Manager Note</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EFF5FF]">
-                  {bookings.map((b) => (
-                    <tr key={b.id} className="hover:bg-[#F5F9FF]">
-                      <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>
-                      <td className="px-4 py-3 font-semibold text-[#0B1F52]">{b.hall?.name}</td>
-                      <td className="px-4 py-3 text-[#0B1F52]">{b.event_title}</td>
-                      <td className="px-4 py-3 whitespace-nowrap text-[#0B1F52] tabular-nums">
-                        <div className="font-medium">{formatDate(b.event_date)}</div>
-                        <div className="text-xs text-[#334E88]">
-                          {formatTime12h(b.start_time)} – {formatTime12h(b.end_time)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3"><StatusBadge status={b.status} /></td>
-                      <td className="max-w-xs px-4 py-3 text-xs text-[#334E88]">{b.manager_note || '—'}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          {b.status === 'rescheduled' && (
-                            <Button size="sm" onClick={() => openResubmit(b)}>
-                              <PencilSimple size={14} weight="bold" />
-                              Edit &amp; Resubmit
-                            </Button>
-                          )}
-                          <Button variant="ghost" size="sm" onClick={() => setSelectedBooking(b)}>
-                            <ClockCounterClockwise size={14} weight="bold" />
-                            History
-                          </Button>
-                          {(b.status === 'pending' || b.status === 'rescheduled') && (
-                            <Button variant="ghost" size="sm" className="text-rose-700 hover:bg-rose-50" onClick={() => handleCancel(b.id)}>
-                              <XCircle size={14} weight="bold" />
-                              Cancel
-                            </Button>
-                          )}
-                        </div>
-                      </td>
+            <>
+              {/* Mobile card layout */}
+              <div className="divide-y divide-[#BFDBFE] md:hidden">
+                {bookings.map((b) => (
+                  <div key={b.id} className="flex flex-col gap-3 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</p>
+                        <p className="font-bold text-[#0B1F52]">{b.hall?.name}</p>
+                        <p className="text-sm text-[#334E88]">{b.event_title}</p>
+                      </div>
+                      <StatusBadge status={b.status} />
+                    </div>
+                    <div className="text-xs text-[#0B1F52] tabular-nums">
+                      <span className="font-semibold">{formatDate(b.event_date)}</span>
+                      <span className="mx-1.5 text-[#334E88]">•</span>
+                      <span className="text-[#334E88]">{formatTime12h(b.start_time)} – {formatTime12h(b.end_time)}</span>
+                    </div>
+                    {b.manager_note && (
+                      <p className="rounded-lg bg-[#EFF5FF] p-2.5 text-xs text-[#334E88]">
+                        <strong className="text-[#0B1F52]">Manager note:</strong> {b.manager_note}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {b.status === 'rescheduled' && (
+                        <Button size="sm" className="min-h-9 flex-1" onClick={() => openResubmit(b)}>
+                          <PencilSimple size={14} weight="bold" />
+                          Edit &amp; Resubmit
+                        </Button>
+                      )}
+                      <Button variant="secondary" size="sm" className="min-h-9" onClick={() => setSelectedBooking(b)}>
+                        <ClockCounterClockwise size={14} weight="bold" />
+                        History
+                      </Button>
+                      {(b.status === 'pending' || b.status === 'rescheduled') && (
+                        <Button variant="ghost" size="sm" className="min-h-9 text-rose-700 hover:bg-rose-50" onClick={() => handleCancel(b.id)}>
+                          <XCircle size={14} weight="bold" />
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Tablet & Desktop table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
+                  <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
+                    <tr>
+                      <th className="px-4 py-3">Code</th>
+                      <th className="px-4 py-3">Hall</th>
+                      <th className="px-4 py-3">Event</th>
+                      <th className="px-4 py-3">Date &amp; Time</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Manager Note</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFF5FF]">
+                    {bookings.map((b) => (
+                      <tr key={b.id} className="hover:bg-[#F5F9FF]">
+                        <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>
+                        <td className="px-4 py-3 font-semibold text-[#0B1F52]">{b.hall?.name}</td>
+                        <td className="px-4 py-3 text-[#0B1F52]">{b.event_title}</td>
+                        <td className="px-4 py-3 whitespace-nowrap text-[#0B1F52] tabular-nums">
+                          <div className="font-medium">{formatDate(b.event_date)}</div>
+                          <div className="text-xs text-[#334E88]">
+                            {formatTime12h(b.start_time)} – {formatTime12h(b.end_time)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3"><StatusBadge status={b.status} /></td>
+                        <td className="max-w-xs px-4 py-3 text-xs text-[#334E88]">{b.manager_note || '—'}</td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {b.status === 'rescheduled' && (
+                              <Button size="sm" onClick={() => openResubmit(b)}>
+                                <PencilSimple size={14} weight="bold" />
+                                Edit &amp; Resubmit
+                              </Button>
+                            )}
+                            <Button variant="ghost" size="sm" onClick={() => setSelectedBooking(b)}>
+                              <ClockCounterClockwise size={14} weight="bold" />
+                              History
+                            </Button>
+                            {(b.status === 'pending' || b.status === 'rescheduled') && (
+                              <Button variant="ghost" size="sm" className="text-rose-700 hover:bg-rose-50" onClick={() => handleCancel(b.id)}>
+                                <XCircle size={14} weight="bold" />
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </Card>
       </section>
@@ -294,9 +341,9 @@ export default function DepartmentDashboard() {
               <span className="font-semibold text-[#0B1F52]">Reply Note to Manager (optional)</span>
               <Textarea rows={2} value={editForm.note} onChange={(e) => setEditForm((f) => ({ ...f, note: e.target.value }))} placeholder="Confirm the proposed date or explain your edits..." />
             </label>
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="secondary" onClick={() => setEditTarget(null)}>Cancel</Button>
-              <Button type="submit" disabled={submitting || Boolean(resubmitConflict)}>
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+              <Button variant="secondary" className="min-h-10 w-full sm:w-auto" onClick={() => setEditTarget(null)}>Cancel</Button>
+              <Button type="submit" className="min-h-10 w-full sm:w-auto" disabled={submitting || Boolean(resubmitConflict)}>
                 {submitting ? 'Resubmitting...' : 'Resubmit for Approval'}
               </Button>
             </div>

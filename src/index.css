@@ -16,12 +16,20 @@
   --font-display: "Bricolage Grotesque", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Extra breakpoints */
+  --breakpoint-3xl: 112.5rem;
 }
 
 @layer base {
+  html {
+    overflow-x: clip;
+  }
+
   body {
     font-family: var(--font-sans);
     line-height: 1.5;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {
@@ -42,6 +50,44 @@
   button, a, input, select, textarea {
     outline-color: #1A5BFA;
   }
+}
+
+@utility fluid-container {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3.5vw, 6rem);
+}
+
+@utility fluid-hero-title {
+  font-size: clamp(2rem, 1.35rem + 2vw, 5.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.028em;
+}
+
+@utility fluid-section-title {
+  font-size: clamp(1.45rem, 1.15rem + 1.05vw, 2.5rem);
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+
+@utility fluid-page-title {
+  font-size: clamp(1.6rem, 1.25rem + 1.15vw, 2.75rem);
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+}
+
+@utility fluid-lead {
+  font-size: clamp(0.95rem, 0.85rem + 0.35vw, 1.35rem);
+  line-height: 1.6;
+}
+
+@utility fluid-section-y {
+  padding-block: clamp(2.25rem, 1.5rem + 2.5vw, 5.25rem);
+}
+
+@utility fluid-kpi-value {
+  font-size: clamp(1.4rem, 1.15rem + 0.65vw, 2rem);
+  line-height: 1.15;
 }
 
 .tabular-nums {

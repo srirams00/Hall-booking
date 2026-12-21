@@ -8,6 +8,7 @@ import { Skeleton } from './components/ui/primitives'
 
 const Home = lazy(() => import('./pages/Home'))
 const BrowseHalls = lazy(() => import('./pages/BrowseHalls'))
+const About = lazy(() => import('./pages/About'))
 const Login = lazy(() => import('./pages/Login'))
 const DepartmentDashboard = lazy(() => import('./pages/DepartmentDashboard'))
 const ManagerDashboard = lazy(() => import('./pages/ManagerDashboard'))
@@ -15,8 +16,8 @@ const PrincipalDashboard = lazy(() => import('./pages/PrincipalDashboard'))
 
 function PageFallback() {
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-10 sm:px-6">
-      <Skeleton className="h-10 w-64" />
+    <div className="fluid-container flex flex-col gap-4 py-10">
+      <Skeleton className="h-10 w-64 max-w-full" />
       <Skeleton className="h-32 w-full" />
       <Skeleton className="h-64 w-full" />
     </div>
@@ -27,14 +28,15 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="flex min-h-screen flex-col bg-[#F0F5FF]">
+        <div className="flex min-h-screen flex-col overflow-x-clip bg-white">
           <SetupBanner />
           <Navbar />
-          <main className="flex-1">
+          <main className="w-full min-w-0 flex-1">
             <Suspense fallback={<PageFallback />}>
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/halls" element={<BrowseHalls />} />
+                <Route path="/about" element={<About />} />
                 <Route path="/login" element={<Login />} />
                 <Route
                   path="/department"
@@ -64,8 +66,18 @@ export default function App() {
               </Routes>
             </Suspense>
           </main>
-          <footer className="bg-[#1A5BFA] py-6 text-center text-xs text-white/85">
-            © {new Date().getFullYear()} St. Joseph&apos;s College (Autonomous) — Hall Management System
+          <footer className="w-full bg-[#1A5BFA] py-6 text-xs text-white/85">
+            <div className="fluid-container flex flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
+              <p>© {new Date().getFullYear()} St. Joseph&apos;s College (Autonomous) — Hall Management System</p>
+              <a
+                href="https://relooptech.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block shrink-0 underline decoration-white/60 underline-offset-2 hover:decoration-white"
+              >
+                Developed by Reloop Technologies
+              </a>
+            </div>
           </footer>
         </div>
       </BrowserRouter>

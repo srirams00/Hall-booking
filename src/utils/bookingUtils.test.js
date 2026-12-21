@@ -9,6 +9,11 @@ import {
   timeToMinutes,
   validateBookingFacultyFields,
 } from './bookingUtils.js'
+import {
+  getCalendarDays,
+  getDateSessionAvailability,
+  toLocalDateString,
+} from './availabilityUtils.js'
 
 test('resolveLoginEmail appends domain for short department IDs and preserves full emails', () => {
   assert.equal(resolveLoginEmail('CS'), 'cs@sjc-hall.local')
@@ -92,4 +97,33 @@ test('validateBookingFacultyFields validates name, ID, email, and 10-digit phone
   assert.match(validateBookingFacultyFields({ ...valid, facultyId: '' }), /ID/i)
   assert.match(validateBookingFacultyFields({ ...valid, email: 'bad-email' }), /email/i)
   assert.match(validateBookingFacultyFields({ ...valid, phone: '12345' }), /10 digits/i)
+})
+
+test('calendar returns only dates for the selected month', () => {
+  const monthDate = new Date(2026, 11, 1)
+  const days = getCalendarDays(monthDate)
+
+  assert.equal(days.length, 31)
+  assert.equal(days[0]?.dateString, '2026-12-01')
+  assert.equal(days[days.length - 1]?.dateString, '2026-12-31')
+  assert.equal(days.every((day) => day.inMonth), true)
+  assert.equal(days.some((day) => day.dateString === '2026-11-30'), false)
+  assert.equal(days.some((day) => day.dateString === '2027-01-01'), false)
+  assert.equal(toLocalDateString(new Date(2026, 11, 1)), '2026-12-01')
+})
+
+test('calendar marks approved and pending time ranges in their AM/PM session', () => {
+  const slots = [
+    { event_date: '2026-12-21', start_time: '10:00:00', end_time: '13:00:00', status: 'approved' },
+    { event_date: '2026-12-21', start_time: '15:00:00', end_time: '16:00:00', status: 'pending' },
+  ]
+
+  assert.deepEqual(getDateSessionAvailability(slots, '2026-12-21'), {
+    morning: 'approved',
+    afternoon: 'pending',
+  })
+  assert.deepEqual(getDateSessionAvailability([], '2026-12-21'), {
+    morning: 'available',
+    afternoon: 'available',
+  })
 })

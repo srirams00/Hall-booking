@@ -32,7 +32,7 @@ export default function AuditDrawer({ booking, onClose }) {
     >
       {booking && (
         <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF5FF] p-4 text-sm text-[#0B1F52]">
+          <div className="flex flex-col gap-1.5 break-words rounded-2xl border border-[#BFDBFE] bg-[#EFF5FF] p-4 text-sm text-[#0B1F52]">
             <p><strong className="font-semibold">Hall:</strong> {booking.hall?.name}</p>
             <p><strong className="font-semibold">Department:</strong> {booking.department?.name}</p>
             <p className="tabular-nums"><strong className="font-semibold">Date:</strong> {formatDate(booking.event_date)}</p>
@@ -42,7 +42,7 @@ export default function AuditDrawer({ booking, onClose }) {
             <p className="tabular-nums"><strong className="font-semibold">Audience:</strong> {booking.expected_audience}</p>
             <div className="mt-1.5 flex flex-col gap-1 border-t border-[#BFDBFE] pt-2">
               <p><strong className="font-semibold">Faculty:</strong> {booking.contact_name}{booking.faculty_id ? ` (${booking.faculty_id})` : ''}</p>
-              {booking.contact_email && <p><strong className="font-semibold">Email:</strong> {booking.contact_email}</p>}
+              {booking.contact_email && <p className="break-all"><strong className="font-semibold">Email:</strong> {booking.contact_email}</p>}
               <p className="tabular-nums"><strong className="font-semibold">Phone:</strong> {booking.contact_phone}</p>
             </div>
             {booking.manager_note && (

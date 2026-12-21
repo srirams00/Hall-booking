@@ -53,35 +53,37 @@ export default function BrowseHalls() {
 
   return (
     <div>
-      {/* Cobalt Page Band */}
-      <section className="bg-[#1A5BFA] py-10 text-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <h1 className="text-3xl font-extrabold text-white">Campus Halls &amp; Auditoriums</h1>
-          <p className="mt-1.5 text-sm text-white/85">
+      {/* Hall search */}
+      <section className="w-full bg-white py-8 text-[#334E88] sm:py-10">
+        <div className="fluid-container">
+          <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text font-extrabold text-transparent">
+            Campus Halls &amp; Auditoriums
+          </h1>
+          <p className="mt-1.5 max-w-[65ch] text-sm text-[#334E88] sm:text-base">
             Compare capacities and amenities, check approved slots, and submit a booking request.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative flex-1 max-w-md">
+            <div className="relative min-w-0 flex-1 sm:max-w-md lg:max-w-lg xl:max-w-xl">
               <MagnifyingGlass
                 size={17}
                 weight="bold"
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#334E88]"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#334E88]"
               />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by hall name or amenity..."
-                className="pl-10 border-white"
+                className="border-[#BFDBFE] pl-10"
               />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Select value={acFilter} onChange={(e) => setAcFilter(e.target.value)}>
+            <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Select value={acFilter} onChange={(e) => setAcFilter(e.target.value)} className="w-full sm:w-auto">
                 <option value="all">All Halls</option>
                 <option value="ac">AC Only</option>
                 <option value="non-ac">Non-AC / Open-Air</option>
               </Select>
-              <Select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="w-full sm:w-auto">
                 <option value="name">Sort: Name</option>
                 <option value="capacity">Sort: Capacity</option>
               </Select>
@@ -90,20 +92,20 @@ export default function BrowseHalls() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <section className="fluid-container py-6 sm:py-8">
         {toast && <Alert tone="success" className="mb-6">{toast}</Alert>}
         {error && <Alert tone="error" className="mb-6">{error}</Alert>}
 
         {!isSupabaseConfigured ? (
-          <Card className="p-10 text-center text-sm text-[#334E88]">
+          <Card className="p-8 text-center text-sm text-[#334E88] sm:p-10">
             Connect Supabase in <code>.env</code> and run the SQL migration and seed to load halls.
           </Card>
         ) : loading ? (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, i) => (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 2xl:gap-6">
+            {Array.from({ length: 8 }).map((_, i) => (
               <Card key={i} className="overflow-hidden">
                 <Skeleton className="aspect-[16/10] w-full rounded-none" />
-                <div className="flex flex-col gap-3 p-5">
+                <div className="flex flex-col gap-3 p-4 sm:p-5">
                   <Skeleton className="h-5 w-2/3" />
                   <Skeleton className="h-4 w-1/3" />
                   <Skeleton className="h-10 w-full" />
@@ -112,7 +114,7 @@ export default function BrowseHalls() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <Card className="p-10 text-center">
+          <Card className="p-8 text-center sm:p-10">
             <p className="text-sm font-semibold text-[#0B1F52]">No halls match your filters.</p>
             <Button
               variant="secondary"
@@ -127,11 +129,11 @@ export default function BrowseHalls() {
             </Button>
           </Card>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 2xl:gap-6">
             {filtered.map((hall) => (
               <Card
                 key={hall.id}
-                className="group flex flex-col overflow-hidden transition hover:border-[#1A5BFA]/50 hover:shadow-md"
+                className="group flex h-full flex-col overflow-hidden transition hover:border-[#1A5BFA]/50 hover:shadow-md"
               >
                 <div className="overflow-hidden bg-[#EFF5FF]">
                   <img
@@ -141,11 +143,11 @@ export default function BrowseHalls() {
                     className="aspect-[16/10] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                   />
                 </div>
-                <div className="flex flex-1 flex-col gap-2.5 p-5">
+                <div className="flex flex-1 flex-col gap-2.5 p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-lg font-bold text-[#0B1F52]">{hall.name}</h2>
+                    <h2 className="min-w-0 text-base font-bold text-[#0B1F52] sm:text-lg">{hall.name}</h2>
                     {hall.has_ac && (
-                      <Badge className="bg-[#BFDBFE] text-[#0B1F52] ring-[#93C5FD]">
+                      <Badge className="shrink-0 bg-[#BFDBFE] text-[#0B1F52] ring-[#93C5FD]">
                         <Snowflake size={12} weight="bold" /> AC
                       </Badge>
                     )}
@@ -165,14 +167,14 @@ export default function BrowseHalls() {
                     ))}
                   </div>
                   <Button
-                    className="mt-2 w-full"
+                    className="mt-2 min-h-10 w-full whitespace-normal text-center leading-tight"
                     onClick={() => {
                       setToast('')
                       setSelectedHall(hall)
                     }}
                   >
-                    <CalendarPlus size={16} weight="bold" />
-                    Check Availability &amp; Book
+                    <CalendarPlus size={16} weight="bold" className="shrink-0" />
+                    <span>Check Availability &amp; Book</span>
                   </Button>
                 </div>
               </Card>

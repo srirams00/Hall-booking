@@ -27,7 +27,7 @@ export function Input({ className, ...props }) {
   return (
     <input
       className={cn(
-        'h-10 w-full rounded-xl border border-[#BFDBFE] bg-white px-3 text-base text-[#0B1F52] placeholder:text-[#334E88]/60 focus:border-[#1A5BFA] focus:outline-none focus:ring-2 focus:ring-[#1A5BFA]/20 disabled:bg-[#EFF5FF] disabled:text-[#334E88] sm:text-sm',
+        'h-10 w-full min-w-0 rounded-xl border border-[#BFDBFE] bg-white px-3 text-base text-[#0B1F52] placeholder:text-[#334E88]/60 focus:border-[#1A5BFA] focus:outline-none focus:ring-2 focus:ring-[#1A5BFA]/20 disabled:bg-[#EFF5FF] disabled:text-[#334E88] sm:text-sm',
         className
       )}
       {...props}
@@ -51,7 +51,7 @@ export function Select({ className, ...props }) {
   return (
     <select
       className={cn(
-        'h-10 rounded-xl border border-[#BFDBFE] bg-white px-3 text-base text-[#0B1F52] focus:border-[#1A5BFA] focus:outline-none focus:ring-2 focus:ring-[#1A5BFA]/20 sm:text-sm',
+        'h-10 min-w-0 max-w-full rounded-xl border border-[#BFDBFE] bg-white px-3 text-base text-[#0B1F52] focus:border-[#1A5BFA] focus:outline-none focus:ring-2 focus:ring-[#1A5BFA]/20 sm:text-sm',
         className
       )}
       {...props}

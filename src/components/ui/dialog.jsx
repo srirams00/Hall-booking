@@ -1,87 +1,123 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from '@phosphor-icons/react'
 import { cn } from '../../lib/utils'
 
-export function Dialog({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', children }) {
+let openModalCount = 0
+let previousBodyOverflow = ''
+let previousRootInert = false
+
+function useModalLock(open, panelRef) {
   useEffect(() => {
     if (!open) return
-    const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+
+    const root = document.getElementById('root')
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+
+    if (openModalCount === 0) {
+      previousBodyOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+      if (root) {
+        previousRootInert = root.inert
+        root.inert = true
+      }
+    }
+    openModalCount += 1
+
+    panelRef.current?.focus({ preventScroll: true })
+
+    return () => {
+      openModalCount = Math.max(0, openModalCount - 1)
+      if (openModalCount === 0) {
+        document.body.style.overflow = previousBodyOverflow
+        if (root) {
+          root.inert = previousRootInert
+        }
+      }
+      previouslyFocused?.focus({ preventScroll: true })
+    }
+  }, [open, panelRef])
+}
+
+export function Dialog({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', children }) {
+  const panelRef = useRef(null)
+  useModalLock(open, panelRef)
 
   if (!open) return null
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F52]/55 p-4 backdrop-blur-[2px]"
-      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F52]/55 p-2 backdrop-blur-[2px] sm:p-4 lg:p-6"
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cn('flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-[#BFDBFE] bg-white shadow-2xl', maxWidth)}
-        onClick={(e) => e.stopPropagation()}
+        className={cn(
+          'flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-[#BFDBFE] bg-white shadow-2xl outline-none sm:max-h-[90vh]',
+          maxWidth
+        )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#BFDBFE]/70 bg-[#1A5BFA] px-6 py-4 text-white">
-          <div>
-            <h3 className="text-lg font-bold leading-snug">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-xs text-white/80">{subtitle}</p>}
+        <div className="flex items-start justify-between gap-3 border-b border-[#BFDBFE]/70 bg-[#1A5BFA] px-4 py-3.5 text-white sm:gap-4 sm:px-6 sm:py-4">
+          <div className="min-w-0">
+            <h3 className="text-base font-bold leading-snug sm:text-lg">{title}</h3>
+            {subtitle && <p className="mt-0.5 break-words text-xs text-white/80">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-white/85 transition hover:bg-white/15 hover:text-white cursor-pointer"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-white/85 transition hover:bg-white/15 hover:text-white cursor-pointer"
           >
             <X size={18} weight="bold" />
           </button>
         </div>
-        <div className="overflow-y-auto p-6">{children}</div>
+        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
 export function Sheet({ open, onClose, title, subtitle, children }) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const panelRef = useRef(null)
+  useModalLock(open, panelRef)
 
   if (!open) return null
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex justify-end bg-[#0B1F52]/50 backdrop-blur-[2px]"
-      onClick={onClose}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex h-full w-full max-w-md flex-col border-l border-[#BFDBFE] bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full max-w-md flex-col border-l border-[#BFDBFE] bg-white shadow-2xl outline-none"
       >
-        <div className="flex items-start justify-between gap-4 bg-[#1A5BFA] px-5 py-4 text-white">
-          <div>
+        <div className="flex items-start justify-between gap-3 bg-[#1A5BFA] px-4 py-3.5 text-white sm:gap-4 sm:px-5 sm:py-4">
+          <div className="min-w-0">
             {subtitle && <p className="font-mono text-xs text-white/80">{subtitle}</p>}
-            <h3 className="text-base font-bold leading-snug">{title}</h3>
+            <h3 className="break-words text-base font-bold leading-snug">{title}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close panel"
-            className="rounded-lg p-1.5 text-white/85 transition hover:bg-white/15 hover:text-white cursor-pointer"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-white/85 transition hover:bg-white/15 hover:text-white cursor-pointer"
           >
             <X size={18} weight="bold" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-5">{children}</div>
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

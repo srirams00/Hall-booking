@@ -12,9 +12,9 @@ const VARIANTS = {
 }
 
 const SIZES = {
-  sm: 'h-8 px-3 text-xs rounded-lg gap-1.5',
-  md: 'h-10 px-4 text-sm rounded-xl gap-2',
-  lg: 'h-11 px-5 text-sm rounded-xl gap-2',
+  sm: 'min-h-8 px-3 py-1.5 text-xs rounded-lg gap-1.5',
+  md: 'min-h-10 px-4 py-2 text-sm rounded-xl gap-2',
+  lg: 'min-h-11 px-5 py-2.5 text-sm rounded-xl gap-2',
   icon: 'size-9 rounded-lg',
 }
 
@@ -23,7 +23,7 @@ export function Button({ className, variant = 'primary', size = 'md', type = 'bu
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-45 cursor-pointer whitespace-nowrap',
+        'inline-flex max-w-full items-center justify-center font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-45 cursor-pointer whitespace-nowrap',
         VARIANTS[variant],
         SIZES[size],
         className

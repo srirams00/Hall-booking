@@ -14,7 +14,6 @@ import AuditDrawer from '../components/AuditDrawer'
 import { Button } from '../components/ui/button'
 import { Card, Alert, Input, Textarea, Select, Skeleton } from '../components/ui/primitives'
 import { Dialog } from '../components/ui/dialog'
-import { HALL_IMAGE_OPTIONS } from '../utils/hallImages'
 import {
   exportMonthlyReportPdf,
   findConflictingSlot,
@@ -29,8 +28,9 @@ const EMPTY_HALL = {
   capacity: 150,
   has_ac: true,
   description: '',
+  did_you_know: '',
   amenities: 'Projector, Sound System',
-  image_key: 'sail',
+  image_key: '',
   is_active: true,
 }
 
@@ -168,8 +168,9 @@ export default function ManagerDashboard() {
       capacity: Number(hallForm.capacity),
       has_ac: Boolean(hallForm.has_ac),
       description: hallForm.description.trim(),
+      did_you_know: hallForm.did_you_know.trim(),
       amenities: hallForm.amenities.split(',').map((s) => s.trim()).filter(Boolean),
-      image_key: hallForm.image_key,
+      image_key: hallForm.image_key.trim(),
       is_active: Boolean(hallForm.is_active),
     }
     const { error: saveError } = editingHallId
@@ -204,15 +205,15 @@ export default function ManagerDashboard() {
   return (
     <div>
       {/* Cobalt Header Band */}
-      <section className="bg-[#1A5BFA] py-8 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-4 px-4 sm:px-6">
-          <div>
-            <h1 className="text-3xl font-extrabold text-white">Manager Console</h1>
+      <section className="w-full bg-[#1A5BFA] py-6 text-white sm:py-8">
+        <div className="fluid-container flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="min-w-0">
+            <h1 className="fluid-page-title font-extrabold text-white">Manager Console</h1>
             <p className="mt-1 text-sm text-white/85">
               Accept, decline, or request date changes on department hall bookings.
             </p>
           </div>
-          <div className="flex flex-wrap gap-1 rounded-xl bg-white/15 p-1">
+          <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-white/15 p-1 sm:flex sm:w-auto sm:flex-wrap">
             {[
               ['requests', `Requests (${counts.pending})`],
               ['halls', `Halls (${halls.length})`],
@@ -224,7 +225,7 @@ export default function ManagerDashboard() {
                 type="button"
                 onClick={() => setTab(key)}
                 className={cn(
-                  'rounded-lg px-3.5 py-1.5 text-sm font-semibold transition cursor-pointer',
+                  'min-h-9 rounded-lg px-3 py-1.5 text-center text-xs font-semibold whitespace-nowrap transition cursor-pointer sm:px-3.5 sm:text-sm',
                   tab === key ? 'bg-white text-[#1A5BFA]' : 'text-white/90 hover:bg-white/10'
                 )}
               >
@@ -236,8 +237,8 @@ export default function ManagerDashboard() {
       </section>
 
       {/* #BFDBFE KPI Strip */}
-      <section className="border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-3 px-4 py-4 sm:grid-cols-4 sm:px-6">
+      <section className="w-full border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
+        <div className="fluid-container grid grid-cols-2 gap-3 py-4 sm:grid-cols-4">
           {[
             { label: 'Pending Review', value: counts.pending },
             { label: 'Awaiting Dept Reply', value: counts.rescheduled },
@@ -246,7 +247,7 @@ export default function ManagerDashboard() {
           ].map((c) => (
             <div key={c.label} className="rounded-xl border border-white bg-white/95 px-4 py-3">
               <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
-              <p className="mt-0.5 font-[var(--font-display)] text-2xl font-extrabold text-[#0B1F52] tabular-nums">
+              <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
                 {c.value}
               </p>
             </div>
@@ -254,12 +255,12 @@ export default function ManagerDashboard() {
         </div>
       </section>
 
-      <section className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6">
+      <section className="fluid-container flex flex-col gap-4 py-6 sm:py-8">
         {error && <Alert tone="error">{error}</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
 
         {loading ? (
-          <Card className="flex flex-col gap-3 p-6">
+          <Card className="flex flex-col gap-3 p-4 sm:p-6">
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-10 w-full" />
@@ -273,7 +274,7 @@ export default function ManagerDashboard() {
                   type="button"
                   onClick={() => setStatusFilter(st)}
                   className={cn(
-                    'rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition cursor-pointer',
+                    'min-h-9 rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition cursor-pointer',
                     statusFilter === st
                       ? 'bg-[#1A5BFA] text-white'
                       : 'bg-white text-[#0B1F52] ring-1 ring-[#BFDBFE] hover:bg-[#EFF5FF]'
@@ -286,94 +287,171 @@ export default function ManagerDashboard() {
 
             <Card className="overflow-hidden">
               {filteredBookings.length === 0 ? (
-                <p className="p-10 text-center text-sm text-[#334E88]">No bookings match this filter.</p>
+                <p className="p-8 text-center text-sm text-[#334E88] sm:p-10">No bookings match this filter.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
-                    <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
-                      <tr>
-                        <th className="px-4 py-3">Code</th>
-                        <th className="px-4 py-3">Hall / Event</th>
-                        <th className="px-4 py-3">Department / Faculty</th>
-                        <th className="px-4 py-3">Date &amp; Time</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#EFF5FF]">
-                      {filteredBookings.map((b) => {
-                        const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
-                        return (
-                          <tr key={b.id} className="hover:bg-[#F5F9FF]">
-                            <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>
-                            <td className="px-4 py-3">
-                              <p className="font-semibold text-[#0B1F52]">{b.hall?.name}</p>
+                <>
+                  {/* Mobile card layout */}
+                  <div className="divide-y divide-[#BFDBFE] md:hidden">
+                    {filteredBookings.map((b) => {
+                      const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
+                      return (
+                        <div key={b.id} className="flex flex-col gap-3 p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</p>
+                              <p className="font-bold text-[#0B1F52]">{b.hall?.name}</p>
                               <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
-                              {conflict && (
-                                <p className="mt-1 text-xs font-semibold text-rose-700 tabular-nums">
-                                  Conflicts with {conflict.booking_code} ({formatTime12h(conflict.start_time)}–{formatTime12h(conflict.end_time)})
-                                </p>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-[#0B1F52]">
-                              <p className="font-medium">{b.department?.name || b.department?.code}</p>
-                              <p className="text-xs text-[#334E88]">
-                                {b.contact_name}{b.faculty_id ? ` (${b.faculty_id})` : ''}
-                              </p>
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap text-[#0B1F52] tabular-nums">
-                              <div className="font-medium">{formatDate(b.event_date)}</div>
-                              <div className="text-xs text-[#334E88]">
-                                {formatTime12h(b.start_time)} – {formatTime12h(b.end_time)}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3"><StatusBadge status={b.status} /></td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                {b.status === 'pending' && (
-                                  <Button
-                                    variant="success"
-                                    size="sm"
-                                    disabled={busyId === b.id || Boolean(conflict)}
-                                    onClick={() => handleDecision(b.id, 'approve')}
-                                  >
-                                    <Check size={14} weight="bold" /> Accept
-                                  </Button>
-                                )}
-                                {(b.status === 'pending' || b.status === 'approved') && (
-                                  <>
-                                    <Button
-                                      variant="accent"
-                                      size="sm"
-                                      disabled={busyId === b.id}
-                                      onClick={() => openReschedule(b)}
-                                    >
-                                      <CalendarBlank size={14} weight="bold" /> Change Date
-                                    </Button>
-                                    <Button
-                                      variant="danger"
-                                      size="sm"
-                                      disabled={busyId === b.id}
-                                      onClick={() => {
-                                        setDeclineTarget(b)
-                                        setDeclineReason('')
-                                      }}
-                                    >
-                                      <X size={14} weight="bold" /> Decline
-                                    </Button>
-                                  </>
-                                )}
-                                <Button variant="ghost" size="sm" onClick={() => setSelectedBooking(b)}>
-                                  <ClockCounterClockwise size={14} weight="bold" /> History
+                            </div>
+                            <StatusBadge status={b.status} />
+                          </div>
+                          {conflict && (
+                            <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 tabular-nums">
+                              Conflicts with {conflict.booking_code} ({formatTime12h(conflict.start_time)}–{formatTime12h(conflict.end_time)})
+                            </p>
+                          )}
+                          <div className="text-xs text-[#0B1F52]">
+                            <p className="font-semibold">{b.department?.name || b.department?.code}</p>
+                            <p className="text-[#334E88]">{b.contact_name}{b.faculty_id ? ` (${b.faculty_id})` : ''}</p>
+                          </div>
+                          <div className="text-xs text-[#0B1F52] tabular-nums">
+                            <span className="font-semibold">{formatDate(b.event_date)}</span>
+                            <span className="mx-1.5 text-[#334E88]">•</span>
+                            <span className="text-[#334E88]">{formatTime12h(b.start_time)} – {formatTime12h(b.end_time)}</span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {b.status === 'pending' && (
+                              <Button
+                                variant="success"
+                                size="sm"
+                                className="min-h-9"
+                                disabled={busyId === b.id || Boolean(conflict)}
+                                onClick={() => handleDecision(b.id, 'approve')}
+                              >
+                                <Check size={14} weight="bold" /> Accept
+                              </Button>
+                            )}
+                            {(b.status === 'pending' || b.status === 'approved') && (
+                              <>
+                                <Button
+                                  variant="accent"
+                                  size="sm"
+                                  className="min-h-9"
+                                  disabled={busyId === b.id}
+                                  onClick={() => openReschedule(b)}
+                                >
+                                  <CalendarBlank size={14} weight="bold" /> Change Date
                                 </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  className="min-h-9"
+                                  disabled={busyId === b.id}
+                                  onClick={() => {
+                                    setDeclineTarget(b)
+                                    setDeclineReason('')
+                                  }}
+                                >
+                                  <X size={14} weight="bold" /> Decline
+                                </Button>
+                              </>
+                            )}
+                            <Button variant="secondary" size="sm" className="min-h-9" onClick={() => setSelectedBooking(b)}>
+                              <ClockCounterClockwise size={14} weight="bold" /> History
+                            </Button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {/* Tablet & Desktop table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
+                      <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
+                        <tr>
+                          <th className="px-4 py-3">Code</th>
+                          <th className="px-4 py-3">Hall / Event</th>
+                          <th className="px-4 py-3">Department / Faculty</th>
+                          <th className="px-4 py-3">Date &amp; Time</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EFF5FF]">
+                        {filteredBookings.map((b) => {
+                          const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
+                          return (
+                            <tr key={b.id} className="hover:bg-[#F5F9FF]">
+                              <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>
+                              <td className="px-4 py-3">
+                                <p className="font-semibold text-[#0B1F52]">{b.hall?.name}</p>
+                                <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
+                                {conflict && (
+                                  <p className="mt-1 text-xs font-semibold text-rose-700 tabular-nums">
+                                    Conflicts with {conflict.booking_code} ({formatTime12h(conflict.start_time)}–{formatTime12h(conflict.end_time)})
+                                  </p>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-[#0B1F52]">
+                                <p className="font-medium">{b.department?.name || b.department?.code}</p>
+                                <p className="text-xs text-[#334E88]">
+                                  {b.contact_name}{b.faculty_id ? ` (${b.faculty_id})` : ''}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap text-[#0B1F52] tabular-nums">
+                                <div className="font-medium">{formatDate(b.event_date)}</div>
+                                <div className="text-xs text-[#334E88]">
+                                  {formatTime12h(b.start_time)} – {formatTime12h(b.end_time)}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3"><StatusBadge status={b.status} /></td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
+                                  {b.status === 'pending' && (
+                                    <Button
+                                      variant="success"
+                                      size="sm"
+                                      disabled={busyId === b.id || Boolean(conflict)}
+                                      onClick={() => handleDecision(b.id, 'approve')}
+                                    >
+                                      <Check size={14} weight="bold" /> Accept
+                                    </Button>
+                                  )}
+                                  {(b.status === 'pending' || b.status === 'approved') && (
+                                    <>
+                                      <Button
+                                        variant="accent"
+                                        size="sm"
+                                        disabled={busyId === b.id}
+                                        onClick={() => openReschedule(b)}
+                                      >
+                                        <CalendarBlank size={14} weight="bold" /> Change Date
+                                      </Button>
+                                      <Button
+                                        variant="danger"
+                                        size="sm"
+                                        disabled={busyId === b.id}
+                                        onClick={() => {
+                                          setDeclineTarget(b)
+                                          setDeclineReason('')
+                                        }}
+                                      >
+                                        <X size={14} weight="bold" /> Decline
+                                      </Button>
+                                    </>
+                                  )}
+                                  <Button variant="ghost" size="sm" onClick={() => setSelectedBooking(b)}>
+                                    <ClockCounterClockwise size={14} weight="bold" /> History
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </Card>
           </>
@@ -381,6 +459,7 @@ export default function ManagerDashboard() {
           <>
             <div className="flex justify-end">
               <Button
+                className="w-full sm:w-auto"
                 onClick={() => {
                   setEditingHallId(null)
                   setHallForm(EMPTY_HALL)
@@ -390,11 +469,11 @@ export default function ManagerDashboard() {
                 <Plus size={16} weight="bold" /> Add Hall
               </Button>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 2xl:gap-6">
               {halls.map((h) => (
-                <Card key={h.id} className="flex flex-col gap-2 p-5">
+                <Card key={h.id} className="flex h-full flex-col gap-2 p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="font-bold text-[#0B1F52]">{h.name}</h3>
                       <p className="text-xs text-[#334E88] tabular-nums">
                         {h.capacity} guests • {h.has_ac ? 'AC' : 'Non-AC'} • {h.is_active ? 'Active' : 'Inactive'}
@@ -403,6 +482,7 @@ export default function ManagerDashboard() {
                     <Button
                       variant="ghost"
                       size="icon"
+                      className="shrink-0"
                       aria-label={`Edit ${h.name}`}
                       onClick={() => {
                         setEditingHallId(h.id)
@@ -411,8 +491,9 @@ export default function ManagerDashboard() {
                           capacity: h.capacity,
                           has_ac: h.has_ac,
                           description: h.description || '',
+                          did_you_know: h.did_you_know || '',
                           amenities: (h.amenities || []).join(', '),
-                          image_key: h.image_key || 'sail',
+                          image_key: /^https?:\/\//i.test(h.image_key || '') ? h.image_key : '',
                           is_active: h.is_active,
                         })
                         setHallModalOpen(true)
@@ -421,43 +502,65 @@ export default function ManagerDashboard() {
                       <PencilSimple size={16} weight="bold" />
                     </Button>
                   </div>
-                  <p className="text-sm text-[#334E88]">{h.description}</p>
+                  <p className="flex-1 text-sm text-[#334E88]">{h.description}</p>
+                  {h.did_you_know && (
+                    <p className="rounded-lg bg-[#EFF5FF] p-3 text-xs text-[#334E88]">
+                      <strong className="text-[#0B1F52]">Did you know?</strong> {h.did_you_know}
+                    </p>
+                  )}
                 </Card>
               ))}
             </div>
           </>
         ) : tab === 'departments' ? (
           <Card className="overflow-hidden">
-            <div className="border-b border-[#BFDBFE] bg-[#EFF5FF] px-5 py-3 text-xs text-[#334E88]">
+            <div className="break-words border-b border-[#BFDBFE] bg-[#EFF5FF] px-4 py-3 text-xs text-[#334E88] sm:px-5">
               Create each department&apos;s login in <strong>Supabase Dashboard → Authentication → Users</strong> using <code>&lt;code&gt;@sjc-hall.local</code> and link it in <code>public.profiles</code>.
             </div>
-            <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
-              <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
-                <tr>
-                  <th className="px-5 py-3">ID Code</th>
-                  <th className="px-5 py-3">Department Name</th>
-                  <th className="px-5 py-3">Login Email Convention</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EFF5FF]">
-                {departments.map((d) => (
-                  <tr key={d.id}>
-                    <td className="px-5 py-3 font-mono text-xs font-semibold text-[#1A5BFA]">{d.code}</td>
-                    <td className="px-5 py-3 font-medium text-[#0B1F52]">{d.name}</td>
-                    <td className="px-5 py-3 font-mono text-xs text-[#334E88]">{d.code.toLowerCase()}@sjc-hall.local</td>
+
+            {/* Mobile card layout */}
+            <div className="divide-y divide-[#EFF5FF] md:hidden">
+              {departments.map((d) => (
+                <div key={d.id} className="flex flex-col gap-1 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold text-[#1A5BFA]">{d.code}</span>
+                    <span className="truncate font-mono text-xs text-[#334E88]">{d.code.toLowerCase()}@sjc-hall.local</span>
+                  </div>
+                  <p className="text-sm font-medium text-[#0B1F52]">{d.name}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Tablet & Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
+                <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
+                  <tr>
+                    <th className="px-5 py-3">ID Code</th>
+                    <th className="px-5 py-3">Department Name</th>
+                    <th className="px-5 py-3">Login Email Convention</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#EFF5FF]">
+                  {departments.map((d) => (
+                    <tr key={d.id}>
+                      <td className="px-5 py-3 font-mono text-xs font-semibold text-[#1A5BFA]">{d.code}</td>
+                      <td className="px-5 py-3 font-medium text-[#0B1F52]">{d.name}</td>
+                      <td className="px-5 py-3 font-mono text-xs text-[#334E88]">{d.code.toLowerCase()}@sjc-hall.local</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </Card>
         ) : (
-          <Card className="flex flex-wrap items-center justify-between gap-4 p-6">
-            <div className="flex items-center gap-3">
+          <Card className="flex flex-col items-stretch justify-between gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:p-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
               <label className="text-sm font-semibold text-[#0B1F52]" htmlFor="mgr-month">Month:</label>
-              <Input id="mgr-month" type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} className="w-auto" />
+              <Input id="mgr-month" type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} className="w-full sm:w-auto" />
               <span className="text-sm text-[#334E88] tabular-nums">{reportBookings.length} booking(s)</span>
             </div>
-            <Button onClick={handleExportPdf} disabled={exporting}>
+            <Button onClick={handleExportPdf} disabled={exporting} className="min-h-11 w-full sm:min-h-10 sm:w-auto">
               <FilePdf size={17} weight="bold" />
               {exporting ? 'Preparing PDF...' : 'Export PDF Report'}
             </Button>
@@ -479,10 +582,11 @@ export default function ManagerDashboard() {
             onChange={(e) => setDeclineReason(e.target.value)}
             placeholder="Explain why this booking is declined..."
           />
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setDeclineTarget(null)}>Cancel</Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" className="min-h-10 w-full sm:w-auto" onClick={() => setDeclineTarget(null)}>Cancel</Button>
             <Button
               variant="danger"
+              className="min-h-10 w-full sm:w-auto"
               disabled={!declineReason.trim()}
               onClick={async () => {
                 const ok = await handleDecision(declineTarget.id, 'decline', { note: declineReason })
@@ -509,7 +613,7 @@ export default function ManagerDashboard() {
             <span className="font-semibold text-[#0B1F52]">Proposed Date</span>
             <Input type="date" required value={rescheduleForm.date} onChange={(e) => setRescheduleForm((f) => ({ ...f, date: e.target.value }))} />
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-semibold text-[#0B1F52]">Start Time</span>
               <Input type="time" required value={rescheduleForm.start} onChange={(e) => setRescheduleForm((f) => ({ ...f, start: e.target.value }))} />
@@ -528,9 +632,9 @@ export default function ManagerDashboard() {
             <span className="font-semibold text-[#0B1F52]">Note for Department (optional)</span>
             <Textarea rows={2} value={rescheduleForm.note} onChange={(e) => setRescheduleForm((f) => ({ ...f, note: e.target.value }))} placeholder="Reason for suggesting this date/time..." />
           </label>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setRescheduleTarget(null)}>Cancel</Button>
-            <Button type="submit" disabled={Boolean(rescheduleConflict)}>Send Change Request</Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" className="min-h-10 w-full sm:w-auto" onClick={() => setRescheduleTarget(null)}>Cancel</Button>
+            <Button type="submit" className="min-h-10 w-full sm:w-auto" disabled={Boolean(rescheduleConflict)}>Send Change Request</Button>
           </div>
         </form>
       </Dialog>
@@ -555,33 +659,45 @@ export default function ManagerDashboard() {
             <span className="font-semibold text-[#0B1F52]">Description</span>
             <Textarea rows={2} value={hallForm.description} onChange={(e) => setHallForm((f) => ({ ...f, description: e.target.value }))} />
           </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-semibold text-[#0B1F52]">Did you know? (optional)</span>
+            <Textarea
+              rows={2}
+              value={hallForm.did_you_know}
+              onChange={(e) => setHallForm((f) => ({ ...f, did_you_know: e.target.value }))}
+              placeholder="Share an interesting fact about this hall"
+            />
+          </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-semibold text-[#0B1F52]">Amenities (comma-separated)</span>
               <Input value={hallForm.amenities} onChange={(e) => setHallForm((f) => ({ ...f, amenities: e.target.value }))} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-semibold text-[#0B1F52]">Image Preset</span>
-              <Select value={hallForm.image_key} onChange={(e) => setHallForm((f) => ({ ...f, image_key: e.target.value }))}>
-                {HALL_IMAGE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </Select>
+              <span className="font-semibold text-[#0B1F52]">Image URL</span>
+              <Input
+                type="url"
+                required
+                pattern="https?://.+"
+                value={hallForm.image_key}
+                onChange={(e) => setHallForm((f) => ({ ...f, image_key: e.target.value }))}
+                placeholder="https://example.com/hall-image.jpg"
+              />
             </label>
           </div>
-          <div className="flex gap-6 pt-1 text-sm text-[#0B1F52]">
-            <label className="inline-flex items-center gap-2">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1 text-sm text-[#0B1F52]">
+            <label className="inline-flex min-h-9 items-center gap-2">
               <input type="checkbox" checked={hallForm.has_ac} onChange={(e) => setHallForm((f) => ({ ...f, has_ac: e.target.checked }))} />
               Air-conditioned
             </label>
-            <label className="inline-flex items-center gap-2">
+            <label className="inline-flex min-h-9 items-center gap-2">
               <input type="checkbox" checked={hallForm.is_active} onChange={(e) => setHallForm((f) => ({ ...f, is_active: e.target.checked }))} />
               Active for booking
             </label>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setHallModalOpen(false)}>Cancel</Button>
-            <Button type="submit">Save Hall</Button>
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" className="min-h-10 w-full sm:w-auto" onClick={() => setHallModalOpen(false)}>Cancel</Button>
+            <Button type="submit" className="min-h-10 w-full sm:w-auto">Save Hall</Button>
           </div>
         </form>
       </Dialog>
