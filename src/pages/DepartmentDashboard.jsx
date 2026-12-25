@@ -125,20 +125,24 @@ export default function DepartmentDashboard() {
 
   return (
     <div>
-      {/* Cobalt Header Band */}
-      <section className="w-full bg-[#1A5BFA] py-6 text-white sm:py-8">
+      {/* Page Header Band */}
+      <section className="w-full bg-white py-6 text-[#334E88] sm:py-8">
         <div className="fluid-container flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="min-w-0">
-            <h1 className="fluid-page-title font-extrabold text-white">Department Bookings</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/85">
+            <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+              Department Bookings
+            </h1>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[#334E88]">
               <span>{profile?.department?.name || profile?.display_name}</span>
               {profile?.department?.code ? (
-                <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-xs">{profile.department.code}</span>
+                <span className="rounded bg-[#BFDBFE] px-2 py-0.5 font-mono text-xs font-semibold text-[#0B1F52]">
+                  {profile.department.code}
+                </span>
               ) : null}
             </p>
           </div>
           <Link to="/halls" className="w-full shrink-0 sm:w-auto">
-            <Button variant="onBrand" className="min-h-11 w-full sm:min-h-10 sm:w-auto">
+            <Button variant="primary" className="min-h-11 w-full sm:min-h-10 sm:w-auto">
               <Plus size={16} weight="bold" />
               New Booking Request
             </Button>

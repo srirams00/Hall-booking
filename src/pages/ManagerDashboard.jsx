@@ -3,6 +3,7 @@ import {
   FilePdf,
   Plus,
   PencilSimple,
+  Trash,
   Check,
   CalendarBlank,
   X,
@@ -22,6 +23,7 @@ import {
   isValidTimeRange,
 } from '../utils/bookingUtils'
 import { cn } from '../lib/utils'
+import { getHallImage } from '../utils/hallImages'
 
 const EMPTY_HALL = {
   name: '',
@@ -54,6 +56,12 @@ export default function ManagerDashboard() {
   const [hallModalOpen, setHallModalOpen] = useState(false)
   const [editingHallId, setEditingHallId] = useState(null)
   const [hallForm, setHallForm] = useState(EMPTY_HALL)
+  const [editingHallImageKey, setEditingHallImageKey] = useState('')
+  const [hallError, setHallError] = useState('')
+  const [savingHall, setSavingHall] = useState(false)
+  const [deleteHallTarget, setDeleteHallTarget] = useState(null)
+  const [deleteHallError, setDeleteHallError] = useState('')
+  const [deletingHallId, setDeletingHallId] = useState(null)
 
   const now = new Date()
   const [reportMonth, setReportMonth] = useState(
@@ -163,27 +171,85 @@ export default function ManagerDashboard() {
   const saveHall = async (e) => {
     e.preventDefault()
     setError('')
+    setHallError('')
+    setSavingHall(true)
+    const trimmedImageKey = hallForm.image_key.trim()
+    const trimmedDidYouKnow = hallForm.did_you_know.trim()
+    const hasDidYouKnowColumn =
+      halls.length === 0 || halls.some((h) => Object.prototype.hasOwnProperty.call(h, 'did_you_know'))
     const payload = {
       name: hallForm.name.trim(),
       capacity: Number(hallForm.capacity),
       has_ac: Boolean(hallForm.has_ac),
       description: hallForm.description.trim(),
-      did_you_know: hallForm.did_you_know.trim(),
       amenities: hallForm.amenities.split(',').map((s) => s.trim()).filter(Boolean),
-      image_key: hallForm.image_key.trim(),
       is_active: Boolean(hallForm.is_active),
     }
-    const { error: saveError } = editingHallId
-      ? await supabase.from('halls').update(payload).eq('id', editingHallId)
-      : await supabase.from('halls').insert(payload)
+    if (hasDidYouKnowColumn || trimmedDidYouKnow) {
+      payload.did_you_know = trimmedDidYouKnow
+    }
+    if (!editingHallId || trimmedImageKey) {
+      payload.image_key = trimmedImageKey
+    }
+
+    const persistHall = (data) =>
+      editingHallId
+        ? supabase.from('halls').update(data).eq('id', editingHallId)
+        : supabase.from('halls').insert(data)
+
+    let { error: saveError } = await persistHall(payload)
+
+    const isMissingDidYouKnow =
+      saveError && /did_you_know/i.test(saveError.message || '') && /schema cache|column/i.test(saveError.message || '')
+
+    if (isMissingDidYouKnow && !trimmedDidYouKnow && 'did_you_know' in payload) {
+      const retryPayload = { ...payload }
+      delete retryPayload.did_you_know
+      ;({ error: saveError } = await persistHall(retryPayload))
+    }
+
+    setSavingHall(false)
 
     if (saveError) {
-      setError(saveError.message)
+      if (isMissingDidYouKnow && trimmedDidYouKnow) {
+        setHallError(
+          'Your database is missing the "did_you_know" column. Run supabase/migrations/004_hall_facts_calendar.sql in Supabase SQL Editor, or leave "Did you know?" blank to save other changes.'
+        )
+      } else {
+        setHallError(saveError.message)
+      }
       return
     }
+    setHallError('')
     setHallModalOpen(false)
+    setEditingHallImageKey('')
     setMessage(editingHallId ? 'Hall updated.' : 'Hall added.')
     loadAll()
+  }
+
+  const deleteHall = async () => {
+    if (!deleteHallTarget) return
+
+    setDeleteHallError('')
+    setDeletingHallId(deleteHallTarget.id)
+    const { error: deleteError } = await supabase
+      .from('halls')
+      .delete()
+      .eq('id', deleteHallTarget.id)
+      .select('id')
+      .single()
+    setDeletingHallId(null)
+
+    if (deleteError) {
+      setDeleteHallError(
+        `Could not delete "${deleteHallTarget.name}". It may be linked to existing bookings. ${deleteError.message}`
+      )
+      return
+    }
+
+    setDeleteHallTarget(null)
+    setMessage(`Hall "${deleteHallTarget.name}" deleted.`)
+    await loadAll()
   }
 
   const handleExportPdf = async () => {
@@ -204,16 +270,18 @@ export default function ManagerDashboard() {
 
   return (
     <div>
-      {/* Cobalt Header Band */}
-      <section className="w-full bg-[#1A5BFA] py-6 text-white sm:py-8">
+      {/* Page Header Band */}
+      <section className="w-full bg-white py-6 text-[#334E88] sm:py-8">
         <div className="fluid-container flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
           <div className="min-w-0">
-            <h1 className="fluid-page-title font-extrabold text-white">Manager Console</h1>
-            <p className="mt-1 text-sm text-white/85">
+            <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+              Manager Console
+            </h1>
+            <p className="mt-1 text-sm text-[#334E88]">
               Accept, decline, or request date changes on department hall bookings.
             </p>
           </div>
-          <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-white/15 p-1 sm:flex sm:w-auto sm:flex-wrap">
+          <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#BFDBFE] bg-[#EFF5FF] p-1 sm:flex sm:w-auto sm:flex-wrap">
             {[
               ['requests', `Requests (${counts.pending})`],
               ['halls', `Halls (${halls.length})`],
@@ -226,7 +294,9 @@ export default function ManagerDashboard() {
                 onClick={() => setTab(key)}
                 className={cn(
                   'min-h-9 rounded-lg px-3 py-1.5 text-center text-xs font-semibold whitespace-nowrap transition cursor-pointer sm:px-3.5 sm:text-sm',
-                  tab === key ? 'bg-white text-[#1A5BFA]' : 'text-white/90 hover:bg-white/10'
+                  tab === key
+                    ? 'bg-[#1A5BFA] text-white shadow-sm'
+                    : 'text-[#334E88] hover:bg-[#BFDBFE]/50 hover:text-[#0B1F52]'
                 )}
               >
                 {label}
@@ -463,6 +533,8 @@ export default function ManagerDashboard() {
                 onClick={() => {
                   setEditingHallId(null)
                   setHallForm(EMPTY_HALL)
+                  setEditingHallImageKey('')
+                  setHallError('')
                   setHallModalOpen(true)
                 }}
               >
@@ -471,7 +543,13 @@ export default function ManagerDashboard() {
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 2xl:gap-6">
               {halls.map((h) => (
-                <Card key={h.id} className="flex h-full flex-col gap-2 p-4 sm:p-5">
+                <Card key={h.id} className="flex h-full flex-col gap-2 overflow-hidden p-4 sm:p-5">
+                  <img
+                    src={getHallImage(h.image_key)}
+                    alt={h.name}
+                    loading="lazy"
+                    className="aspect-[16/10] w-full rounded-lg bg-[#EFF5FF] object-cover"
+                  />
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h3 className="font-bold text-[#0B1F52]">{h.name}</h3>
@@ -479,28 +557,42 @@ export default function ManagerDashboard() {
                         {h.capacity} guests • {h.has_ac ? 'AC' : 'Non-AC'} • {h.is_active ? 'Active' : 'Inactive'}
                       </p>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="shrink-0"
-                      aria-label={`Edit ${h.name}`}
-                      onClick={() => {
-                        setEditingHallId(h.id)
-                        setHallForm({
-                          name: h.name,
-                          capacity: h.capacity,
-                          has_ac: h.has_ac,
-                          description: h.description || '',
-                          did_you_know: h.did_you_know || '',
-                          amenities: (h.amenities || []).join(', '),
-                          image_key: /^https?:\/\//i.test(h.image_key || '') ? h.image_key : '',
-                          is_active: h.is_active,
-                        })
-                        setHallModalOpen(true)
-                      }}
-                    >
-                      <PencilSimple size={16} weight="bold" />
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Edit ${h.name}`}
+                        onClick={() => {
+                          setEditingHallId(h.id)
+                          setEditingHallImageKey(h.image_key || '')
+                          setHallForm({
+                            name: h.name,
+                            capacity: h.capacity,
+                            has_ac: h.has_ac,
+                            description: h.description || '',
+                            did_you_know: h.did_you_know || '',
+                            amenities: (h.amenities || []).join(', '),
+                            image_key: /^https?:\/\//i.test(h.image_key || '') ? h.image_key : '',
+                            is_active: h.is_active,
+                          })
+                          setHallError('')
+                          setHallModalOpen(true)
+                        }}
+                      >
+                        <PencilSimple size={16} weight="bold" />
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="icon"
+                        aria-label={`Delete ${h.name}`}
+                        onClick={() => {
+                          setDeleteHallError('')
+                          setDeleteHallTarget(h)
+                        }}
+                      >
+                        <Trash size={16} weight="bold" />
+                      </Button>
+                    </div>
                   </div>
                   <p className="flex-1 text-sm text-[#334E88]">{h.description}</p>
                   {h.did_you_know && (
@@ -641,10 +733,14 @@ export default function ManagerDashboard() {
 
       <Dialog
         open={hallModalOpen}
-        onClose={() => setHallModalOpen(false)}
+        onClose={() => {
+          setHallError('')
+          setHallModalOpen(false)
+        }}
         title={editingHallId ? 'Edit Hall' : 'Add Hall'}
       >
         <form onSubmit={saveHall} className="flex flex-col gap-3">
+          {hallError && <Alert tone="error">{hallError}</Alert>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-semibold text-[#0B1F52]">Hall Name</span>
@@ -674,16 +770,34 @@ export default function ManagerDashboard() {
               <Input value={hallForm.amenities} onChange={(e) => setHallForm((f) => ({ ...f, amenities: e.target.value }))} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-semibold text-[#0B1F52]">Image URL</span>
+              <span className="font-semibold text-[#0B1F52]">
+                {editingHallId ? 'Image URL (optional)' : 'Image URL'}
+              </span>
               <Input
                 type="url"
-                required
+                required={!editingHallId}
                 pattern="https?://.+"
                 value={hallForm.image_key}
                 onChange={(e) => setHallForm((f) => ({ ...f, image_key: e.target.value }))}
-                placeholder="https://example.com/hall-image.jpg"
+                placeholder={editingHallId ? 'Leave blank to keep current image' : 'https://example.com/hall-image.jpg'}
               />
             </label>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-semibold text-[#0B1F52]">
+              {hallForm.image_key.trim() ? 'Image preview' : 'Current image'}
+            </span>
+            {hallForm.image_key.trim() || editingHallImageKey ? (
+              <img
+                src={getHallImage(hallForm.image_key.trim() || editingHallImageKey)}
+                alt={`${hallForm.name || 'Hall'} image preview`}
+                className="aspect-[16/9] max-h-56 w-full rounded-xl bg-[#EFF5FF] object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[16/9] items-center justify-center rounded-xl bg-[#EFF5FF] px-4 text-center text-sm text-[#334E88]">
+                Enter an image URL to preview it.
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1 text-sm text-[#0B1F52]">
             <label className="inline-flex min-h-9 items-center gap-2">
@@ -696,10 +810,59 @@ export default function ManagerDashboard() {
             </label>
           </div>
           <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-            <Button variant="secondary" className="min-h-10 w-full sm:w-auto" onClick={() => setHallModalOpen(false)}>Cancel</Button>
-            <Button type="submit" className="min-h-10 w-full sm:w-auto">Save Hall</Button>
+            <Button
+              variant="secondary"
+              className="min-h-10 w-full sm:w-auto"
+              onClick={() => {
+                setHallError('')
+                setHallModalOpen(false)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingHall} className="min-h-10 w-full sm:w-auto">
+              {savingHall ? 'Saving...' : 'Save Hall'}
+            </Button>
           </div>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteHallTarget)}
+        onClose={() => {
+          setDeleteHallTarget(null)
+          setDeleteHallError('')
+        }}
+        title="Delete Hall"
+        subtitle={deleteHallTarget?.name || ''}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-[#334E88]">
+            Are you sure you want to permanently delete this hall? Halls linked to existing bookings cannot be deleted.
+          </p>
+          {deleteHallError && <Alert tone="error">{deleteHallError}</Alert>}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="secondary"
+              className="min-h-10 w-full sm:w-auto"
+              disabled={Boolean(deletingHallId)}
+              onClick={() => {
+                setDeleteHallTarget(null)
+                setDeleteHallError('')
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              className="min-h-10 w-full sm:w-auto"
+              disabled={Boolean(deletingHallId)}
+              onClick={deleteHall}
+            >
+              {deletingHallId ? 'Deleting...' : 'Delete Hall'}
+            </Button>
+          </div>
+        </div>
       </Dialog>
 
       <AuditDrawer booking={selectedBooking} onClose={() => setSelectedBooking(null)} />

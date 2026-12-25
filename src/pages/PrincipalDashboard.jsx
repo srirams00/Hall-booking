@@ -89,15 +89,17 @@ export default function PrincipalDashboard() {
 
   return (
     <div>
-      {/* Cobalt Header Band */}
-      <section className="w-full bg-[#1A5BFA] py-6 text-white sm:py-8">
+      {/* Page Header Band */}
+      <section className="w-full bg-white py-6 text-[#334E88] sm:py-8">
         <div className="fluid-container flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#BFDBFE] px-3 py-1 text-xs font-semibold text-[#0B1F52]">
               <ShieldCheck size={14} weight="bold" /> Read-Only Oversight
             </span>
-            <h1 className="fluid-page-title mt-2 font-extrabold text-white">Principal Admin Dashboard</h1>
-            <p className="mt-1 max-w-[60ch] text-sm text-white/85">
+            <h1 className="fluid-page-title mt-2 bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+              Principal Admin Dashboard
+            </h1>
+            <p className="mt-1 max-w-[60ch] text-sm text-[#334E88]">
               Real-time visibility into all hall bookings, approvals, reschedules, and utilization.
             </p>
           </div>
@@ -106,9 +108,9 @@ export default function PrincipalDashboard() {
               type="month"
               value={reportMonth}
               onChange={(e) => setReportMonth(e.target.value)}
-              className="w-full border-white sm:w-auto"
+              className="w-full border-[#BFDBFE] sm:w-auto"
             />
-            <Button variant="onBrand" className="min-h-10 w-full shrink-0 sm:w-auto" onClick={handleExportPdf} disabled={exporting}>
+            <Button variant="primary" className="min-h-10 w-full shrink-0 sm:w-auto" onClick={handleExportPdf} disabled={exporting}>
               <FilePdf size={16} weight="bold" />
               {exporting ? 'Preparing...' : 'Export PDF'}
             </Button>

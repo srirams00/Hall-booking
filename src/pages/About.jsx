@@ -6,10 +6,12 @@ import { Button } from '../components/ui/button'
 export default function About() {
   return (
     <div className="w-full">
-      <section className="w-full bg-[#1A5BFA] py-8 text-white sm:py-10">
+      <section className="w-full bg-white py-8 text-[#334E88] sm:py-10">
         <div className="fluid-container">
-          <h1 className="fluid-page-title font-extrabold text-white">About Us</h1>
-          <p className="mt-1.5 max-w-[65ch] text-sm text-white/85 sm:text-base">
+          <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+            About Us
+          </h1>
+          <p className="mt-1.5 max-w-[65ch] text-sm text-[#334E88] sm:text-base">
             St. Joseph&apos;s College (Autonomous), Tiruchirappalli, Tamil Nadu, India.
           </p>
         </div>

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
-import { Eye, EyeSlash, SignIn, ShieldCheck } from '@phosphor-icons/react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Eye, EyeSlash, LockKey, User } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/button'
 import { Input, Alert } from '../components/ui/primitives'
-import logo from '../assets/logo.png'
+import collegeBanner from '../assets/sjcbanner.png'
 
 const HOME_BY_ROLE = {
   department: '/department',
@@ -40,101 +40,89 @@ export default function Login() {
   }
 
   return (
-    <div className="fluid-container flex min-h-[calc(100vh-140px)] items-center py-8 sm:py-12 lg:py-14">
-      <div className="mx-auto grid w-full max-w-[1680px] items-stretch gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-8 xl:gap-12">
-        {/* Brand Panel */}
-        <div className="hidden flex-col justify-between rounded-3xl bg-[#1A5BFA] p-8 text-white shadow-lg lg:flex lg:min-h-[480px] xl:p-12 2xl:p-16">
-          <div className="flex items-center gap-3">
-            <img src={logo} alt="SJC" className="size-12 shrink-0 rounded-full bg-white p-0.5 object-contain xl:size-14" />
-            <div>
-              <p className="font-[var(--font-display)] text-lg font-bold xl:text-xl">St. Joseph&apos;s College</p>
-              <p className="text-xs text-[#BFDBFE] sm:text-sm">Hall Allocation Portal</p>
-            </div>
-          </div>
-          <div className="max-w-[54ch]">
-            <h2 className="fluid-section-title font-extrabold leading-tight text-white">
-              One login for departments, Manager, and Principal.
-            </h2>
-            <p className="mt-4 text-sm text-white/85 xl:text-base">
-              Enter your assigned Department ID (such as <code className="font-mono">CS</code> or <code className="font-mono">IT</code>), <code className="font-mono">manager</code>, or <code className="font-mono">principal</code>.
-            </p>
-          </div>
-          <div className="inline-flex items-center gap-2 text-xs text-[#BFDBFE] xl:text-sm">
-            <ShieldCheck size={16} weight="duotone" className="shrink-0" />
-            Protected by Supabase Auth &amp; Row-Level Security
-          </div>
+    <section className="relative flex flex-1 items-center justify-center px-4 py-12 sm:px-8">
+      <Link
+        to="/"
+        className="absolute left-4 top-5 inline-flex items-center gap-1.5 text-sm font-medium text-[#007BFF] transition hover:text-[#0058CC] sm:left-6 sm:top-6"
+      >
+        <ArrowLeft size={16} weight="bold" />
+        Back to Home
+      </Link>
+
+      <div className="grid w-full max-w-[610px] items-center gap-5 rounded-[28px] bg-[#087CF4] p-5 shadow-[0_16px_32px_rgba(0,94,190,0.18)] sm:max-w-[720px] sm:grid-cols-2 sm:gap-7 sm:p-9 lg:max-w-[800px] lg:gap-10 lg:p-11">
+        <div className="flex items-center justify-center px-3 py-2 sm:px-0">
+          <img
+            src={collegeBanner}
+            alt="St. Joseph's College (Autonomous), Tiruchirappalli"
+            className="h-auto w-full max-w-[230px] object-contain sm:max-w-[270px] lg:max-w-[300px]"
+          />
         </div>
 
-        {/* Sign-in Card */}
-        <div className="flex flex-col justify-center rounded-3xl border border-[#BFDBFE] bg-white p-5 shadow-sm sm:p-8 lg:p-10 xl:p-12">
-          <div className="w-full max-w-lg lg:mx-auto">
-            <div className="mb-5 flex items-center gap-3 lg:hidden">
-              <img src={logo} alt="SJC" className="size-10 shrink-0 rounded-full bg-[#EFF5FF] p-0.5 object-contain" />
-              <div className="min-w-0 leading-tight">
-                <p className="truncate font-[var(--font-display)] text-sm font-bold text-[#0B1F52]">St. Joseph&apos;s College</p>
-                <p className="truncate text-xs text-[#334E88]">Hall Allocation Portal</p>
-              </div>
-            </div>
+        <div className="flex min-h-[260px] flex-col justify-center rounded-[20px] bg-white px-5 py-7 sm:min-h-[300px] sm:px-7 sm:py-8 lg:min-h-[330px] lg:px-8 lg:py-9">
+          <h1 className="mb-5 text-center text-lg font-extrabold text-[#007BFF] sm:mb-6 sm:text-xl lg:text-2xl">Welcome Back</h1>
 
-            <div className="mb-6">
-              <h1 className="text-2xl font-extrabold text-[#0B1F52] sm:text-3xl">Sign in</h1>
-              <p className="mt-1.5 text-sm text-[#334E88]">
-                Use your Department ID, <code className="font-mono">manager</code>, <code className="font-mono">principal</code>, or full email.
-              </p>
-            </div>
-
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-              <label className="flex flex-col gap-1.5 text-sm">
-                <span className="font-semibold text-[#0B1F52]">Department ID or email</span>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:gap-4">
+            <label className="relative block">
+              <span className="sr-only">Department ID or email</span>
+              <User
+                size={17}
+                weight="regular"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8795AA]"
+              />
                 <Input
                   type="text"
                   required
                   autoComplete="username"
                   value={loginId}
                   onChange={(e) => setLoginId(e.target.value)}
-                  placeholder="e.g. CS, manager, principal"
-                  className="h-11"
+                  placeholder="Department ID or email"
+                  aria-label="Department ID or email"
+                  className="h-10 rounded-lg border-[#DFE7F1] bg-[#E9F0FC] pl-10 text-sm sm:h-11 lg:h-12"
                 />
-              </label>
+            </label>
 
-              <label className="flex flex-col gap-1.5 text-sm">
-                <span className="font-semibold text-[#0B1F52]">Password</span>
-                <div className="relative">
+            <label className="relative block">
+              <span className="sr-only">Password</span>
+              <LockKey
+                size={17}
+                weight="regular"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8795AA]"
+              />
                   <Input
                     type={showPw ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password"
-                    className="h-11 pr-11"
+                    placeholder="Password"
+                    aria-label="Password"
+                    className="h-10 rounded-lg border-[#DFE7F1] bg-[#E9F0FC] pl-10 pr-11 text-sm sm:h-11 lg:h-12"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPw((v) => !v)}
                     aria-label={showPw ? 'Hide password' : 'Show password'}
-                    className="absolute right-1.5 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#334E88] hover:bg-[#EFF5FF] cursor-pointer"
+                    className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-[#8795AA] hover:bg-white/70"
                   >
                     {showPw ? <EyeSlash size={18} /> : <Eye size={18} />}
                   </button>
-                </div>
-              </label>
+            </label>
 
-              {error && <Alert tone="error">{error}</Alert>}
+            {error && <Alert tone="error">{error}</Alert>}
 
-              <Button
-                type="submit"
-                size="lg"
-                disabled={submitting || !isSupabaseConfigured}
-                className="mt-2 min-h-11 w-full"
-              >
-                <SignIn size={18} weight="bold" />
-                {submitting ? 'Signing in...' : 'Sign In'}
-              </Button>
-            </form>
-          </div>
+            <Button
+              type="submit"
+              size="lg"
+              disabled={submitting || !isSupabaseConfigured}
+              className="mt-1 min-h-10 w-full rounded-lg bg-[#087CF4] text-sm hover:bg-[#006BE0] sm:min-h-11 lg:min-h-12"
+            >
+              {submitting ? 'Signing in...' : 'Login'}
+            </Button>
+          </form>
         </div>
       </div>
-    </div>
+    </section>
   )
 }
