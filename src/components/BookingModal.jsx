@@ -28,7 +28,7 @@ import {
 import { cn } from '../lib/utils'
 import { Dialog } from './ui/dialog'
 import { Button } from './ui/button'
-import { Input, Textarea, Alert } from './ui/primitives'
+import { Input, Textarea, Alert, Spinner } from './ui/primitives'
 
 const SESSION_LABELS = {
   morning: 'Morning (until 1:00 PM)',
@@ -464,7 +464,10 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                     >
                       <ArrowLeft size={17} weight="bold" />
                     </button>
-                    <p className="min-w-0 flex-1 text-center text-sm font-bold text-[#0B1F52] sm:min-w-32 sm:flex-none">{monthLabel}</p>
+                    <p className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 text-center text-sm font-bold text-[#0B1F52] sm:min-w-32 sm:flex-none">
+                      {monthLabel}
+                      {availabilityLoading && <Spinner className="size-3.5 text-[#1A5BFA]" />}
+                    </p>
                     <button
                       type="button"
                       aria-label="Next month"
@@ -554,7 +557,6 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                 </div>
                 <p className="text-[11px] text-[#334E88]">Each date is split into morning (until 1:00 PM) and afternoon sessions. Past dates are unavailable.</p>
 
-                {availabilityLoading && <p className="text-xs text-[#334E88]">Loading availability…</p>}
                 {availabilityError && <Alert tone="error">{availabilityError}</Alert>}
                 {availabilityNotice && <Alert tone="warning">{availabilityNotice}</Alert>}
 
@@ -835,7 +837,14 @@ export default function BookingModal({ hall, onClose, onBooked }) {
             Go back and edit
           </Button>
           <Button disabled={submitting} onClick={handleConfirmedSubmit}>
-            {submitting ? 'Submitting…' : 'Confirm and submit'}
+            {submitting ? (
+              <>
+                <Spinner />
+                Submitting…
+              </>
+            ) : (
+              'Confirm and submit'
+            )}
           </Button>
         </div>
       </div>

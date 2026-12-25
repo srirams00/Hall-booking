@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabase'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
 import { Button } from '../components/ui/button'
-import { Card, Alert, Input, Select, Textarea, Skeleton } from '../components/ui/primitives'
+import { Card, Alert, Input, Select, Textarea, Skeleton, TableSkeleton, Spinner } from '../components/ui/primitives'
 import { Dialog } from '../components/ui/dialog'
 import {
   exportMonthlyReportPdf,
@@ -69,6 +69,22 @@ export default function PrincipalDashboard() {
     setError('')
     setMessage('')
     setBusyId(bookingId)
+    const previous = bookings
+    const nextStatus = action === 'approve' ? 'approved' : action === 'decline' ? 'declined' : 'rescheduled'
+    setBookings((list) =>
+      list.map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              status: nextStatus,
+              ...(opts.note ? { manager_note: opts.note } : {}),
+              ...(opts.date ? { event_date: opts.date } : {}),
+              ...(opts.start ? { start_time: opts.start } : {}),
+              ...(opts.end ? { end_time: opts.end } : {}),
+            }
+          : b
+      )
+    )
     const { error: rpcError } = await supabase.rpc('decide_booking', {
       p_booking_id: bookingId,
       p_action: action,
@@ -80,6 +96,7 @@ export default function PrincipalDashboard() {
     setBusyId(null)
 
     if (rpcError) {
+      setBookings(previous)
       setError(rpcError.message)
       return false
     }
@@ -198,8 +215,8 @@ export default function PrincipalDashboard() {
               className="w-full border-[#BFDBFE] sm:w-auto"
             />
             <Button variant="primary" className="min-h-10 w-full shrink-0 sm:w-auto" onClick={handleExportPdf} disabled={exporting}>
-              <FilePdf size={16} weight="bold" />
-              {exporting ? 'Preparing...' : 'Export PDF'}
+              {exporting ? <Spinner /> : <FilePdf size={16} weight="bold" />}
+              {exporting ? 'Preparing…' : 'Export PDF'}
             </Button>
           </div>
         </div>
@@ -229,11 +246,17 @@ export default function PrincipalDashboard() {
         {message && <Alert tone="success">{message}</Alert>}
 
         {loading ? (
-          <Card className="flex flex-col gap-3 p-4 sm:p-6">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </Card>
+          <div className="grid gap-6 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:grid-cols-[minmax(260px,360px)_minmax(0,1fr)]">
+            <Card className="flex flex-col gap-3 p-5">
+              <Skeleton className="h-4 w-36 rounded" />
+              <Skeleton className="h-4 w-full rounded" />
+              <Skeleton className="h-4 w-5/6 rounded" />
+              <Skeleton className="h-4 w-4/5 rounded" />
+            </Card>
+            <Card className="overflow-hidden">
+              <TableSkeleton rows={5} />
+            </Card>
+          </div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] xl:grid-cols-[minmax(260px,360px)_minmax(0,1fr)]">
             <Card className="h-fit p-4 sm:p-5">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Sheet } from './ui/dialog'
+import { Skeleton } from './ui/primitives'
 import { formatDate, formatTime12h } from '../utils/bookingUtils'
 
 export default function AuditDrawer({ booking, onClose }) {
@@ -63,11 +64,20 @@ export default function AuditDrawer({ booking, onClose }) {
               Audit History
             </h4>
             {loading ? (
-              <p className="text-sm text-[#334E88]">Loading history...</p>
+              <div className="flex flex-col gap-4 border-l-2 border-[#BFDBFE] pl-4" aria-busy="true">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="relative flex flex-col gap-1.5">
+                    <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-[#BFDBFE]" />
+                    <Skeleton className="h-4 w-24 rounded" />
+                    <Skeleton className="h-3.5 w-48 max-w-full rounded" />
+                    <Skeleton className="h-3 w-32 rounded" />
+                  </div>
+                ))}
+              </div>
             ) : events.length === 0 ? (
               <p className="text-sm text-[#334E88]">No events recorded yet.</p>
             ) : (
-              <ol className="flex flex-col gap-4 border-l-2 border-[#BFDBFE] pl-4">
+              <ol className="fade-in flex flex-col gap-4 border-l-2 border-[#BFDBFE] pl-4">
                 {events.map((ev) => (
                   <li key={ev.id} className="relative flex flex-col gap-0.5">
                     <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-[#1A5BFA]" />

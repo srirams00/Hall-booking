@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Eye, EyeSlash, LockKey, User } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/button'
-import { Input, Alert } from '../components/ui/primitives'
+import { Input, Alert, Spinner } from '../components/ui/primitives'
 import collegeBanner from '../assets/sjcbanner.png'
 
 const HOME_BY_ROLE = {
@@ -118,7 +118,14 @@ export default function Login() {
               disabled={submitting || !isSupabaseConfigured}
               className="mt-1 min-h-10 w-full rounded-lg bg-[#087CF4] text-sm hover:bg-[#006BE0] sm:min-h-11 lg:min-h-12"
             >
-              {submitting ? 'Signing in...' : 'Login'}
+              {submitting ? (
+                <>
+                  <Spinner />
+                  Signing in…
+                </>
+              ) : (
+                'Login'
+              )}
             </Button>
           </form>
         </div>

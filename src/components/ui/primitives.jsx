@@ -76,5 +76,79 @@ export function Alert({ className, tone = 'info', ...props }) {
 }
 
 export function Skeleton({ className }) {
-  return <div className={cn('animate-pulse rounded-xl bg-[#BFDBFE]/55', className)} />
+  return <div aria-hidden="true" className={cn('skeleton-shimmer rounded-xl', className)} />
+}
+
+export function Spinner({ className }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent',
+        className
+      )}
+    />
+  )
+}
+
+export function TableSkeleton({ rows = 5 }) {
+  return (
+    <div aria-busy="true" aria-label="Loading records">
+      {/* Mobile card skeleton */}
+      <div className="divide-y divide-[#BFDBFE]/60 md:hidden">
+        {Array.from({ length: Math.min(rows, 3) }).map((_, i) => (
+          <div key={i} className="flex flex-col gap-2.5 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-col gap-1.5">
+                <Skeleton className="h-3 w-20 rounded" />
+                <Skeleton className="h-4 w-36 rounded" />
+                <Skeleton className="h-3 w-28 rounded" />
+              </div>
+              <Skeleton className="h-5 w-16 rounded-full" />
+            </div>
+            <Skeleton className="h-3 w-40 rounded" />
+            <div className="flex gap-2 pt-1">
+              <Skeleton className="h-8 w-20 rounded-lg" />
+              <Skeleton className="h-8 w-20 rounded-lg" />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop table skeleton */}
+      <div className="hidden overflow-x-auto md:block">
+        <div className="border-b border-[#BFDBFE] bg-[#EFF5FF] px-4 py-3">
+          <div className="grid grid-cols-6 gap-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-3 w-16 rounded" />
+            ))}
+          </div>
+        </div>
+        <div className="divide-y divide-[#EFF5FF]">
+          {Array.from({ length: rows }).map((_, i) => (
+            <div key={i} className="grid grid-cols-6 items-center gap-4 px-4 py-3.5">
+              <Skeleton className="h-3.5 w-20 rounded" />
+              <div className="flex flex-col gap-1.5">
+                <Skeleton className="h-4 w-32 rounded" />
+                <Skeleton className="h-3 w-24 rounded" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Skeleton className="h-3.5 w-28 rounded" />
+                <Skeleton className="h-3 w-20 rounded" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Skeleton className="h-3.5 w-20 rounded" />
+                <Skeleton className="h-3 w-24 rounded" />
+              </div>
+              <Skeleton className="h-5 w-20 rounded-full" />
+              <div className="flex justify-end gap-1.5">
+                <Skeleton className="h-8 w-16 rounded-lg" />
+                <Skeleton className="h-8 w-16 rounded-lg" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
 }

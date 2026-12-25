@@ -14,7 +14,7 @@ import { invalidateCache } from '../lib/cache'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
 import { Button } from '../components/ui/button'
-import { Card, Alert, Input, Textarea, Select, Skeleton } from '../components/ui/primitives'
+import { Card, Alert, Input, Textarea, Select, TableSkeleton, Spinner } from '../components/ui/primitives'
 import { Dialog } from '../components/ui/dialog'
 import {
   exportMonthlyReportPdf,
@@ -124,6 +124,22 @@ export default function ManagerDashboard() {
     setError('')
     setMessage('')
     setBusyId(bookingId)
+    const previous = bookings
+    const nextStatus = action === 'approve' ? 'approved' : action === 'decline' ? 'declined' : 'rescheduled'
+    setBookings((list) =>
+      list.map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              status: nextStatus,
+              ...(opts.note ? { manager_note: opts.note } : {}),
+              ...(opts.date ? { event_date: opts.date } : {}),
+              ...(opts.start ? { start_time: opts.start } : {}),
+              ...(opts.end ? { end_time: opts.end } : {}),
+            }
+          : b
+      )
+    )
     const { error: rpcError } = await supabase.rpc('decide_booking', {
       p_booking_id: bookingId,
       p_action: action,
@@ -135,6 +151,7 @@ export default function ManagerDashboard() {
     setBusyId(null)
 
     if (rpcError) {
+      setBookings(previous)
       setError(rpcError.message)
       return false
     }
@@ -349,10 +366,8 @@ export default function ManagerDashboard() {
         {message && <Alert tone="success">{message}</Alert>}
 
         {loading ? (
-          <Card className="flex flex-col gap-3 p-4 sm:p-6">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
+          <Card className="overflow-hidden">
+            <TableSkeleton rows={5} />
           </Card>
         ) : tab === 'requests' ? (
           <>
@@ -782,8 +797,8 @@ export default function ManagerDashboard() {
               <span className="text-sm text-[#334E88] tabular-nums">{reportBookings.length} booking(s)</span>
             </div>
             <Button onClick={handleExportPdf} disabled={exporting} className="min-h-11 w-full sm:min-h-10 sm:w-auto">
-              <FilePdf size={17} weight="bold" />
-              {exporting ? 'Preparing PDF...' : 'Export PDF Report'}
+              {exporting ? <Spinner /> : <FilePdf size={17} weight="bold" />}
+              {exporting ? 'Preparing PDF…' : 'Export PDF Report'}
             </Button>
           </Card>
         )}

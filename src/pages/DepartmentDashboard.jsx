@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
 import { Button } from '../components/ui/button'
-import { Card, Alert, Input, Textarea, Skeleton } from '../components/ui/primitives'
+import { Card, Alert, Input, Textarea, TableSkeleton, Spinner } from '../components/ui/primitives'
 import { Dialog } from '../components/ui/dialog'
 import { formatDate, formatTime12h, isValidTimeRange, rangesOverlap } from '../utils/bookingUtils'
 
@@ -105,11 +105,14 @@ export default function DepartmentDashboard() {
 
   const handleCancel = async (bookingId) => {
     setError('')
+    const previous = bookings
+    setBookings((list) => list.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b)))
     const { error: updateError } = await supabase
       .from('bookings')
       .update({ status: 'cancelled' })
       .eq('id', bookingId)
     if (updateError) {
+      setBookings(previous)
       setError(updateError.message)
       return
     }
@@ -184,11 +187,7 @@ export default function DepartmentDashboard() {
 
         <Card className="overflow-hidden">
           {loading ? (
-            <div className="flex flex-col gap-3 p-4 sm:p-6">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </div>
+            <TableSkeleton rows={4} />
           ) : bookings.length === 0 ? (
             <div className="p-8 text-center sm:p-12">
               <p className="text-sm font-semibold text-[#0B1F52]">No booking requests yet.</p>
@@ -349,7 +348,14 @@ export default function DepartmentDashboard() {
             <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
               <Button variant="secondary" className="min-h-10 w-full sm:w-auto" onClick={() => setEditTarget(null)}>Cancel</Button>
               <Button type="submit" className="min-h-10 w-full sm:w-auto" disabled={submitting || Boolean(resubmitConflict)}>
-                {submitting ? 'Resubmitting...' : 'Resubmit for Approval'}
+                {submitting ? (
+                  <>
+                    <Spinner />
+                    Resubmitting…
+                  </>
+                ) : (
+                  'Resubmit for Approval'
+                )}
               </Button>
             </div>
           </form>
