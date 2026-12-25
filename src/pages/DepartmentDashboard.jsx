@@ -133,7 +133,7 @@ export default function DepartmentDashboard() {
       <section className="w-full bg-white py-6 text-[#334E88] sm:py-8">
         <div className="fluid-container flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="min-w-0">
-            <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+            <h1 className="fluid-page-title pb-0.5 font-extrabold text-[#1A5BFA]">
               Department Bookings
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[#334E88]">

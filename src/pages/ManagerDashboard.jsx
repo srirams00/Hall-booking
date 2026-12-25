@@ -46,6 +46,7 @@ export default function ManagerDashboard() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [statusFilter, setStatusFilter] = useState('pending')
+  const [requestSearch, setRequestSearch] = useState('')
   const [selectedBooking, setSelectedBooking] = useState(null)
 
   const [declineTarget, setDeclineTarget] = useState(null)
@@ -111,9 +112,24 @@ export default function ManagerDashboard() {
   }, [loadAll])
 
   const filteredBookings = useMemo(() => {
-    if (statusFilter === 'all') return bookings
-    return bookings.filter((b) => b.status === statusFilter)
-  }, [bookings, statusFilter])
+    const q = requestSearch.trim().toLowerCase()
+    const list = bookings.filter((b) => {
+      const matchStatus = statusFilter === 'all' || b.status === statusFilter
+      if (!matchStatus) return false
+      if (!q) return true
+      return (
+        String(b.booking_code || '').toLowerCase().includes(q) ||
+        String(b.event_title || '').toLowerCase().includes(q) ||
+        String(b.hall?.name || '').toLowerCase().includes(q) ||
+        String(b.department?.name || '').toLowerCase().includes(q) ||
+        String(b.contact_name || '').toLowerCase().includes(q)
+      )
+    })
+    if (statusFilter === 'pending') {
+      return [...list].sort((a, b) => Number(Boolean(b.is_priority)) - Number(Boolean(a.is_priority)))
+    }
+    return list
+  }, [bookings, statusFilter, requestSearch])
 
   const reportBookings = useMemo(
     () => bookings.filter((b) => String(b.event_date || '').startsWith(reportMonth)),
@@ -310,7 +326,7 @@ export default function ManagerDashboard() {
       <section className="w-full bg-white py-6 text-[#334E88] sm:py-8">
         <div className="fluid-container flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
           <div className="min-w-0">
-            <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+            <h1 className="fluid-page-title pb-0.5 font-extrabold text-[#1A5BFA]">
               Manager Console
             </h1>
             <p className="mt-1 text-sm text-[#334E88]">
@@ -371,22 +387,30 @@ export default function ManagerDashboard() {
           </Card>
         ) : tab === 'requests' ? (
           <>
-            <div className="flex flex-wrap gap-2">
-              {['pending', 'rescheduled', 'approved', 'declined', 'cancelled', 'all'].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={cn(
-                    'min-h-9 rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition cursor-pointer',
-                    statusFilter === st
-                      ? 'bg-[#1A5BFA] text-white'
-                      : 'bg-white text-[#0B1F52] ring-1 ring-[#BFDBFE] hover:bg-[#EFF5FF]'
-                  )}
-                >
-                  {st}
-                </button>
-              ))}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-2">
+                {['pending', 'rescheduled', 'approved', 'declined', 'cancelled', 'all'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={cn(
+                      'min-h-9 rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition cursor-pointer',
+                      statusFilter === st
+                        ? 'bg-[#1A5BFA] text-white'
+                        : 'bg-white text-[#0B1F52] ring-1 ring-[#BFDBFE] hover:bg-[#EFF5FF]'
+                    )}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+              <Input
+                value={requestSearch}
+                onChange={(e) => setRequestSearch(e.target.value)}
+                placeholder="Search code, hall, event, faculty..."
+                className="w-full sm:max-w-xs"
+              />
             </div>
 
             <Card className="overflow-hidden">
@@ -405,6 +429,11 @@ export default function ManagerDashboard() {
                               <p className="font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</p>
                               <p className="font-bold text-[#0B1F52]">{b.hall?.name}</p>
                               <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
+                              {b.is_priority && (
+                                <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#D97706] ring-1 ring-inset ring-[#D97706]/35">
+                                  High Priority
+                                </span>
+                              )}
                             </div>
                             <StatusBadge status={b.status} />
                           </div>

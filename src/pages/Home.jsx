@@ -37,7 +37,7 @@ export default function Home() {
       <section className="flex min-h-[calc(100svh-68px)] w-full items-center overflow-x-clip bg-white text-[#334E88]">
         <div className="fluid-container fluid-section-y grid items-center gap-8 lg:grid-cols-12 lg:gap-12 xl:gap-16 2xl:gap-20">
           <div className="min-w-0 lg:col-span-6 xl:col-span-7">
-            <h1 className="fluid-hero-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-1 font-extrabold text-transparent">
+            <h1 className="fluid-hero-title pb-1 font-extrabold text-[#1A5BFA]">
               Book campus halls without double-booking or delays.
             </h1>
             <p className="fluid-lead mt-5 max-w-[60ch] text-[#334E88]">

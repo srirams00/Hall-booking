@@ -43,7 +43,7 @@ export default function Login() {
     <section className="relative flex flex-1 items-center justify-center px-4 py-12 sm:px-8">
       <Link
         to="/"
-        className="absolute left-4 top-5 inline-flex items-center gap-1.5 text-sm font-medium text-[#007BFF] transition hover:text-[#0058CC] sm:left-6 sm:top-6"
+        className="absolute left-4 top-5 inline-flex items-center gap-1.5 text-sm font-medium text-[#1A5BFA] transition hover:text-[#1449D1] sm:left-6 sm:top-6"
       >
         <ArrowLeft size={16} weight="bold" />
         Back to Home
@@ -116,7 +116,7 @@ export default function Login() {
               type="submit"
               size="lg"
               disabled={submitting || !isSupabaseConfigured}
-              className="mt-1 min-h-10 w-full rounded-lg bg-[#087CF4] text-sm hover:bg-[#006BE0] sm:min-h-11 lg:min-h-12"
+              className="mt-1 min-h-10 w-full rounded-lg bg-[#1A5BFA] text-sm hover:bg-[#1449D1] sm:min-h-11 lg:min-h-12"
             >
               {submitting ? (
                 <>

@@ -496,6 +496,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                     const isAllAvailable = availability.morning === 'available' && availability.afternoon === 'available'
                     const isAllBooked = availability.morning === 'approved' && availability.afternoon === 'approved'
                     const isAllPending = availability.morning === 'pending' && availability.afternoon === 'pending'
+                    const hasApprovedSession = availability.morning === 'approved' || availability.afternoon === 'approved'
                     const accessibleStatus = isPast
                       ? 'Past date, unavailable'
                       : `Morning ${availability.morning}, afternoon ${availability.afternoon}`
@@ -522,7 +523,9 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                                 ? 'border border-red-600 bg-red-600 text-white hover:brightness-95'
                                 : isAllPending
                                   ? 'border border-amber-400 bg-amber-400 text-[#0B1F52] hover:brightness-95'
-                                  : 'border border-slate-200 text-white hover:brightness-95',
+                                  : hasApprovedSession
+                                    ? 'border border-slate-200 text-white hover:brightness-95'
+                                    : 'border border-slate-200 text-[#0B1F52] hover:brightness-95',
                           !isPast && disabled && 'cursor-not-allowed opacity-60',
                           isSelected && !isAllAvailable && 'shadow-md'
                         )}
@@ -610,9 +613,11 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                       placeholder="e.g. 9:30 AM or 09:30"
                       required
                     />
-                    {startTimeText.trim() && !startTime && (
+                    {startTimeText.trim() && !startTime ? (
                       <span className="text-[11px] text-rose-600">Try 9:30 AM or 14:30</span>
-                    )}
+                    ) : startTime ? (
+                      <span className="text-[11px] text-emerald-700 tabular-nums">Parsed as {formatTime12h(startTime)}</span>
+                    ) : null}
                   </label>
                   <label className="flex flex-col gap-1.5 text-sm">
                     <span className="font-semibold text-[#0B1F52]">Ending time</span>
@@ -627,9 +632,11 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                       placeholder="e.g. 12:30 PM or 16:30"
                       required
                     />
-                    {endTimeText.trim() && !endTime && (
+                    {endTimeText.trim() && !endTime ? (
                       <span className="text-[11px] text-rose-600">Try 12:30 PM or 16:30</span>
-                    )}
+                    ) : endTime ? (
+                      <span className="text-[11px] text-emerald-700 tabular-nums">Parsed as {formatTime12h(endTime)}</span>
+                    ) : null}
                   </label>
                 </div>
                 {conflict && (

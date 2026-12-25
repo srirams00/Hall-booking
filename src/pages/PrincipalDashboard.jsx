@@ -163,15 +163,17 @@ export default function PrincipalDashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1])
   }, [bookings])
 
-  const filtered = useMemo(
-    () =>
-      bookings.filter((b) => {
-        const matchStatus = statusFilter === 'all' || b.status === statusFilter
-        const matchHall = hallFilter === 'all' || b.hall_id === hallFilter
-        return matchStatus && matchHall
-      }),
-    [bookings, statusFilter, hallFilter]
-  )
+  const filtered = useMemo(() => {
+    const list = bookings.filter((b) => {
+      const matchStatus = statusFilter === 'all' || b.status === statusFilter
+      const matchHall = hallFilter === 'all' || b.hall_id === hallFilter
+      return matchStatus && matchHall
+    })
+    if (statusFilter === 'pending') {
+      return [...list].sort((a, b) => Number(Boolean(b.is_priority)) - Number(Boolean(a.is_priority)))
+    }
+    return list
+  }, [bookings, statusFilter, hallFilter])
 
   const reportBookings = useMemo(
     () => bookings.filter((b) => String(b.event_date || '').startsWith(reportMonth)),
@@ -200,7 +202,7 @@ export default function PrincipalDashboard() {
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#BFDBFE] px-3 py-1 text-xs font-semibold text-[#0B1F52]">
               <ShieldCheck size={14} weight="bold" /> Principal Authority
             </span>
-            <h1 className="fluid-page-title mt-2 bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+            <h1 className="fluid-page-title mt-2 pb-0.5 font-extrabold text-[#1A5BFA]">
               Principal Admin Dashboard
             </h1>
             <p className="mt-1 max-w-[60ch] text-sm text-[#334E88]">
@@ -311,6 +313,11 @@ export default function PrincipalDashboard() {
                                 <p className="font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</p>
                                 <p className="font-bold text-[#0B1F52]">{b.hall?.name}</p>
                                 <p className="text-xs text-[#334E88]">{b.event_title}</p>
+                                {b.is_priority && (
+                                  <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#D97706] ring-1 ring-inset ring-[#D97706]/35">
+                                    High Priority
+                                  </span>
+                                )}
                                 {conflict && (
                                   <p className="mt-1 text-xs font-semibold text-rose-700 tabular-nums">
                                     Conflicts with {conflict.booking_code}

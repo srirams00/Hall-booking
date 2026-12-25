@@ -63,7 +63,7 @@ export default function BrowseHalls() {
       {/* Hall search */}
       <section className="w-full bg-white py-8 text-[#334E88] sm:py-10">
         <div className="fluid-container">
-          <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text font-extrabold text-transparent">
+          <h1 className="fluid-page-title font-extrabold text-[#1A5BFA]">
             Campus Halls &amp; Auditoriums
           </h1>
           <p className="mt-1.5 max-w-[65ch] text-sm text-[#334E88] sm:text-base">

@@ -40,7 +40,7 @@ export default function About() {
       {/* Header Band */}
       <section className="w-full bg-white py-10 text-[#334E88] sm:py-12">
         <div className="fluid-container">
-          <h1 className="fluid-page-title bg-gradient-to-r from-[#0878F9] to-[#0754B8] bg-clip-text pb-0.5 font-extrabold text-transparent">
+          <h1 className="fluid-page-title pb-0.5 font-extrabold text-[#1A5BFA]">
             About Our Halls
           </h1>
           <p className="mt-2 max-w-[65ch] text-sm text-[#334E88] sm:text-base">

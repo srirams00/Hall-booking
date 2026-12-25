@@ -33,7 +33,7 @@ export default function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-30 w-full border-b border-white/15 bg-gradient-to-r from-[#007BFF] to-[#0058CC] text-white shadow-sm">
+    <header className="sticky top-0 z-30 w-full border-b border-white/15 bg-[#1A5BFA] text-white shadow-sm">
       <div className="fluid-container flex items-center justify-between gap-3 py-2.5 sm:gap-4 sm:py-3">
         <Link to="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3.5" onClick={() => setMenuOpen(false)}>
           <img
