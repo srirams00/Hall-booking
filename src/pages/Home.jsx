@@ -46,7 +46,7 @@ export default function Home() {
 
             <form
               onSubmit={handleSearch}
-              className="mt-7 flex w-full max-w-2xl flex-col gap-2 rounded-2xl border border-[#1A5BFA] bg-white p-2 shadow-lg sm:mt-8 sm:flex-row sm:items-center 3xl:max-w-3xl"
+              className="mt-7 flex w-full max-w-2xl flex-col gap-2 rounded-2xl border border-[#1A5BFA] bg-white p-2 shadow-lg focus-within:ring-2 focus-within:ring-[#1A5BFA]/30 sm:mt-8 sm:flex-row sm:items-center 3xl:max-w-3xl"
             >
               <div className="relative min-w-0 flex-1">
                 <MagnifyingGlass
@@ -56,6 +56,7 @@ export default function Home() {
                 />
                 <input
                   type="text"
+                  aria-label="Search campus halls"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search Jubilee, Board Room, MCA AV..."

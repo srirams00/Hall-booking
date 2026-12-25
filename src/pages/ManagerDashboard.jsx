@@ -406,6 +406,7 @@ export default function ManagerDashboard() {
                 ))}
               </div>
               <Input
+                aria-label="Search booking requests"
                 value={requestSearch}
                 onChange={(e) => setRequestSearch(e.target.value)}
                 placeholder="Search code, hall, event, faculty..."
@@ -430,7 +431,7 @@ export default function ManagerDashboard() {
                               <p className="font-bold text-[#0B1F52]">{b.hall?.name}</p>
                               <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
                               {b.is_priority && (
-                                <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#D97706] ring-1 ring-inset ring-[#D97706]/35">
+                                <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-inset ring-[#D97706]/35">
                                   High Priority
                                 </span>
                               )}
@@ -520,7 +521,7 @@ export default function ManagerDashboard() {
                                 <p className="font-semibold text-[#0B1F52]">{b.hall?.name}</p>
                                 <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
                                 {b.is_priority && (
-                                  <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#D97706] ring-1 ring-inset ring-[#D97706]/35">
+                                  <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-inset ring-[#D97706]/35">
                                     High Priority
                                   </span>
                                 )}
@@ -620,7 +621,7 @@ export default function ManagerDashboard() {
                   />
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-bold text-[#0B1F52]">{h.name}</h3>
+                      <h2 className="font-bold text-[#0B1F52]">{h.name}</h2>
                       <p className="text-xs text-[#334E88] tabular-nums">
                         {h.capacity} guests • {h.has_ac ? 'AC' : 'Non-AC'} • {h.is_active ? 'Active' : 'Inactive'}
                       </p>
@@ -676,6 +677,7 @@ export default function ManagerDashboard() {
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Input
+                aria-label="Search departments"
                 value={deptSearch}
                 onChange={(e) => setDeptSearch(e.target.value)}
                 placeholder="Search departments by code, name, or email..."

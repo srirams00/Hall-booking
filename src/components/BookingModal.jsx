@@ -436,7 +436,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
               )}
               {hall.did_you_know?.trim() && (
                 <div className="rounded-2xl border border-[#D97706]/40 bg-[#FFFBEB] p-4">
-                  <h5 className="flex items-center gap-2 text-sm font-bold text-[#D97706]">
+                  <h5 className="flex items-center gap-2 text-sm font-bold text-[#B45309]">
                     <Info size={17} weight="fill" className="text-[#D97706]" />
                     Did you know?
                   </h5>
@@ -834,7 +834,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
           </div>
           {isPriority && (
             <div className="border-t border-[#D97706]/30 pt-2.5">
-              <dt className="text-xs font-bold uppercase tracking-wide text-[#D97706]">High priority</dt>
+              <dt className="text-xs font-bold uppercase tracking-wide text-[#B45309]">High priority</dt>
               <dd className="mt-0.5 text-xs text-[#78350F]">{priorityReason.trim()}</dd>
             </div>
           )}
@@ -892,8 +892,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
             </div>
             {submittedBooking.isPriority && (
               <div className="flex justify-between gap-3 border-t border-[#D97706]/30 pt-2">
-                <dt className="font-semibold text-[#D97706]">Priority</dt>
-                <dd className="font-semibold text-[#D97706]">High priority</dd>
+                <dt className="font-semibold text-[#B45309]">Priority</dt>
+                <dd className="font-semibold text-[#B45309]">High priority</dd>
               </div>
             )}
           </dl>

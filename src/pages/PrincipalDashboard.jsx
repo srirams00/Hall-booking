@@ -281,7 +281,7 @@ export default function PrincipalDashboard() {
 
             <div className="flex min-w-0 flex-col gap-4">
               <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-                <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full sm:w-auto">
+                <Select aria-label="Filter bookings by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full sm:w-auto">
                   <option value="all">All Statuses</option>
                   <option value="pending">Pending</option>
                   <option value="rescheduled">Rescheduled</option>
@@ -289,7 +289,7 @@ export default function PrincipalDashboard() {
                   <option value="declined">Declined</option>
                   <option value="cancelled">Cancelled</option>
                 </Select>
-                <Select value={hallFilter} onChange={(e) => setHallFilter(e.target.value)} className="w-full sm:w-auto">
+                <Select aria-label="Filter bookings by hall" value={hallFilter} onChange={(e) => setHallFilter(e.target.value)} className="w-full sm:w-auto">
                   <option value="all">All Halls</option>
                   {halls.map((h) => (
                     <option key={h.id} value={h.id}>{h.name}</option>
@@ -314,7 +314,7 @@ export default function PrincipalDashboard() {
                                 <p className="font-bold text-[#0B1F52]">{b.hall?.name}</p>
                                 <p className="text-xs text-[#334E88]">{b.event_title}</p>
                                 {b.is_priority && (
-                                  <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#D97706] ring-1 ring-inset ring-[#D97706]/35">
+                                  <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-inset ring-[#D97706]/35">
                                     High Priority
                                   </span>
                                 )}
@@ -399,7 +399,7 @@ export default function PrincipalDashboard() {
                                   <p className="font-semibold text-[#0B1F52]">{b.hall?.name}</p>
                                   <p className="text-xs text-[#334E88]">{b.event_title}</p>
                                   {b.is_priority && (
-                                    <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#D97706] ring-1 ring-inset ring-[#D97706]/35">
+                                    <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-inset ring-[#D97706]/35">
                                       High Priority
                                     </span>
                                   )}

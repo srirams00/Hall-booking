@@ -85,12 +85,12 @@ export default function BrowseHalls() {
               />
             </div>
             <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <Select value={acFilter} onChange={(e) => setAcFilter(e.target.value)} className="w-full sm:w-auto">
+              <Select aria-label="Filter by air conditioning" value={acFilter} onChange={(e) => setAcFilter(e.target.value)} className="w-full sm:w-auto">
                 <option value="all">All Halls</option>
                 <option value="ac">AC Only</option>
                 <option value="non-ac">Non-AC / Open-Air</option>
               </Select>
-              <Select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="w-full sm:w-auto">
+              <Select aria-label="Sort halls" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="w-full sm:w-auto">
                 <option value="name">Sort: Name</option>
                 <option value="capacity">Sort: Capacity</option>
               </Select>

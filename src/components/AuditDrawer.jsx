@@ -48,7 +48,7 @@ export default function AuditDrawer({ booking, onClose }) {
             </div>
             {booking.is_priority && (
               <div className="mt-1.5 rounded-lg border border-[#D97706]/40 bg-[#FFFBEB] px-3 py-2 text-xs text-[#78350F]">
-                <p className="font-bold uppercase tracking-wide text-[#D97706]">High Priority</p>
+                <p className="font-bold uppercase tracking-wide text-[#B45309]">High Priority</p>
                 {booking.priority_reason && <p className="mt-0.5">{booking.priority_reason}</p>}
               </div>
             )}
