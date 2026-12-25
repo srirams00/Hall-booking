@@ -63,6 +63,17 @@ export default function ManagerDashboard() {
   const [deleteHallError, setDeleteHallError] = useState('')
   const [deletingHallId, setDeletingHallId] = useState(null)
 
+  // Department CRUD state
+  const [deptSearch, setDeptSearch] = useState('')
+  const [deptModalOpen, setDeptModalOpen] = useState(false)
+  const [editingDeptId, setEditingDeptId] = useState(null)
+  const [deptForm, setDeptForm] = useState({ code: '', name: '', email: '', password: '' })
+  const [deptError, setDeptError] = useState('')
+  const [savingDept, setSavingDept] = useState(false)
+  const [deleteDeptTarget, setDeleteDeptTarget] = useState(null)
+  const [deleteDeptError, setDeleteDeptError] = useState('')
+  const [deletingDeptId, setDeletingDeptId] = useState(null)
+
   const now = new Date()
   const [reportMonth, setReportMonth] = useState(
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -78,7 +89,10 @@ export default function ManagerDashboard() {
         .select('*, hall:halls(id, name), department:departments(id, code, name)')
         .order('created_at', { ascending: false }),
       supabase.from('halls').select('*').order('name'),
-      supabase.from('departments').select('*').order('code'),
+      supabase
+        .from('departments')
+        .select('*, profiles(id, email, role)')
+        .order('code'),
     ])
     if (bRes.error) setError(bRes.error.message)
     else setBookings(bRes.data || [])
@@ -605,46 +619,151 @@ export default function ManagerDashboard() {
             </div>
           </>
         ) : tab === 'departments' ? (
-          <Card className="overflow-hidden">
-            <div className="break-words border-b border-[#BFDBFE] bg-[#EFF5FF] px-4 py-3 text-xs text-[#334E88] sm:px-5">
-              Create each department&apos;s login in <strong>Supabase Dashboard → Authentication → Users</strong> using <code>&lt;code&gt;@sjc-hall.local</code> and link it in <code>public.profiles</code>.
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <Input
+                value={deptSearch}
+                onChange={(e) => setDeptSearch(e.target.value)}
+                placeholder="Search departments by code, name, or email..."
+                className="w-full sm:max-w-sm"
+              />
+              <Button
+                onClick={() => {
+                  setEditingDeptId(null)
+                  setDeptForm({ code: '', name: '', email: '', password: '' })
+                  setDeptError('')
+                  setDeptModalOpen(true)
+                }}
+              >
+                <Plus size={16} weight="bold" /> Add Department
+              </Button>
             </div>
 
-            {/* Mobile card layout */}
-            <div className="divide-y divide-[#EFF5FF] md:hidden">
-              {departments.map((d) => (
-                <div key={d.id} className="flex flex-col gap-1 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#1A5BFA]">{d.code}</span>
-                    <span className="truncate font-mono text-xs text-[#334E88]">{d.code.toLowerCase()}@sjc-hall.local</span>
-                  </div>
-                  <p className="text-sm font-medium text-[#0B1F52]">{d.name}</p>
-                </div>
-              ))}
-            </div>
+            <Card className="overflow-hidden">
+              {(() => {
+                const q = deptSearch.trim().toLowerCase()
+                const rows = departments.filter((d) => {
+                  const prof = (d.profiles || []).find((p) => p.role === 'department')
+                  const email = prof?.email || ''
+                  return (
+                    !q ||
+                    d.code.toLowerCase().includes(q) ||
+                    d.name.toLowerCase().includes(q) ||
+                    email.toLowerCase().includes(q)
+                  )
+                })
+                if (rows.length === 0) {
+                  return <p className="p-8 text-center text-sm text-[#334E88]">No departments found.</p>
+                }
+                const openEdit = (d) => {
+                  const prof = (d.profiles || []).find((p) => p.role === 'department')
+                  setEditingDeptId(d.id)
+                  setDeptForm({
+                    code: d.code,
+                    name: d.name,
+                    email: prof?.email || `${d.code.toLowerCase()}@sjc-hall.local`,
+                    password: '',
+                  })
+                  setDeptError('')
+                  setDeptModalOpen(true)
+                }
+                return (
+                  <>
+                    {/* Mobile card layout */}
+                    <div className="divide-y divide-[#EFF5FF] md:hidden">
+                      {rows.map((d) => {
+                        const prof = (d.profiles || []).find((p) => p.role === 'department')
+                        return (
+                          <div key={d.id} className="flex flex-col gap-2 p-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-xs font-semibold text-[#1A5BFA]">{d.code}</span>
+                              <span className={cn(
+                                'rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                                prof ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+                              )}>
+                                {prof ? 'Active' : 'No Login'}
+                              </span>
+                            </div>
+                            <p className="text-sm font-semibold text-[#0B1F52]">{d.name}</p>
+                            <p className="truncate font-mono text-xs text-[#334E88]">{prof?.email || 'Not configured'}</p>
+                            <div className="flex gap-2 pt-1">
+                              <Button variant="secondary" size="sm" onClick={() => openEdit(d)}>
+                                <PencilSimple size={14} weight="bold" /> Edit
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-rose-700 hover:bg-rose-50"
+                                onClick={() => {
+                                  setDeleteDeptTarget(d)
+                                  setDeleteDeptError('')
+                                }}
+                              >
+                                <Trash size={14} weight="bold" /> Delete
+                              </Button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
 
-            {/* Tablet & Desktop table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
-                <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
-                  <tr>
-                    <th className="px-5 py-3">ID Code</th>
-                    <th className="px-5 py-3">Department Name</th>
-                    <th className="px-5 py-3">Login Email Convention</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EFF5FF]">
-                  {departments.map((d) => (
-                    <tr key={d.id}>
-                      <td className="px-5 py-3 font-mono text-xs font-semibold text-[#1A5BFA]">{d.code}</td>
-                      <td className="px-5 py-3 font-medium text-[#0B1F52]">{d.name}</td>
-                      <td className="px-5 py-3 font-mono text-xs text-[#334E88]">{d.code.toLowerCase()}@sjc-hall.local</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+                    {/* Tablet & Desktop table */}
+                    <div className="hidden overflow-x-auto md:block">
+                      <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
+                        <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
+                          <tr>
+                            <th className="px-5 py-3">ID Code</th>
+                            <th className="px-5 py-3">Department Name</th>
+                            <th className="px-5 py-3">Login Email</th>
+                            <th className="px-5 py-3">Status</th>
+                            <th className="px-5 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EFF5FF]">
+                          {rows.map((d) => {
+                            const prof = (d.profiles || []).find((p) => p.role === 'department')
+                            return (
+                              <tr key={d.id} className="hover:bg-[#F5F9FF]">
+                                <td className="px-5 py-3 font-mono text-xs font-semibold text-[#1A5BFA]">{d.code}</td>
+                                <td className="px-5 py-3 font-medium text-[#0B1F52]">{d.name}</td>
+                                <td className="px-5 py-3 font-mono text-xs text-[#334E88]">{prof?.email || 'Not configured'}</td>
+                                <td className="px-5 py-3">
+                                  <span className={cn(
+                                    'inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                                    prof ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+                                  )}>
+                                    {prof ? 'Active' : 'No Login'}
+                                  </span>
+                                </td>
+                                <td className="px-5 py-3 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1">
+                                    <Button variant="ghost" size="sm" onClick={() => openEdit(d)}>
+                                      <PencilSimple size={14} weight="bold" /> Edit
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="text-rose-700 hover:bg-rose-50"
+                                      onClick={() => {
+                                        setDeleteDeptTarget(d)
+                                        setDeleteDeptError('')
+                                      }}
+                                    >
+                                      <Trash size={14} weight="bold" /> Delete
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )
+              })()}
+            </Card>
+          </div>
         ) : (
           <Card className="flex flex-col items-stretch justify-between gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:p-6">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
@@ -860,6 +979,151 @@ export default function ManagerDashboard() {
               onClick={deleteHall}
             >
               {deletingHallId ? 'Deleting...' : 'Delete Hall'}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={deptModalOpen}
+        onClose={() => {
+          setDeptModalOpen(false)
+          setDeptError('')
+        }}
+        title={editingDeptId ? 'Edit Department' : 'Add Department'}
+        subtitle={editingDeptId ? 'Leave password blank to keep the existing password.' : 'Creates the department record and its login account.'}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setDeptError('')
+            setSavingDept(true)
+            const { data, error: fnErr } = await supabase.functions.invoke('manage-department', {
+              body: {
+                action: editingDeptId ? 'update' : 'create',
+                id: editingDeptId || undefined,
+                code: deptForm.code,
+                name: deptForm.name,
+                email: deptForm.email,
+                password: deptForm.password,
+              },
+            })
+            setSavingDept(false)
+            if (fnErr || data?.error) {
+              setDeptError(data?.error || fnErr?.message || 'Failed to save department.')
+              return
+            }
+            setDeptModalOpen(false)
+            setMessage(editingDeptId ? 'Department updated.' : 'Department and login created.')
+            loadAll()
+          }}
+          className="flex flex-col gap-3"
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-semibold text-[#0B1F52]">ID Code</span>
+              <Input
+                required
+                value={deptForm.code}
+                onChange={(e) => {
+                  const code = e.target.value.toUpperCase()
+                  setDeptForm((f) => ({
+                    ...f,
+                    code,
+                    email: !editingDeptId && !f.email ? `${code.toLowerCase()}@sjc-hall.local` : f.email,
+                  }))
+                }}
+                placeholder="e.g. CS"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-semibold text-[#0B1F52]">Department Name</span>
+              <Input
+                required
+                value={deptForm.name}
+                onChange={(e) => setDeptForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="e.g. Computer Science"
+              />
+            </label>
+          </div>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-semibold text-[#0B1F52]">Login Email</span>
+            <Input
+              type="email"
+              required
+              value={deptForm.email}
+              onChange={(e) => setDeptForm((f) => ({ ...f, email: e.target.value }))}
+              placeholder="cs@sjc-hall.local"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-semibold text-[#0B1F52]">
+              {editingDeptId ? 'New Password (optional)' : 'Password (min 8 chars)'}
+            </span>
+            <Input
+              type="password"
+              required={!editingDeptId}
+              minLength={editingDeptId ? undefined : 8}
+              value={deptForm.password}
+              onChange={(e) => setDeptForm((f) => ({ ...f, password: e.target.value }))}
+              placeholder={editingDeptId ? 'Leave blank to keep current password' : 'Enter a strong password'}
+            />
+          </label>
+          {deptError && <Alert tone="error">{deptError}</Alert>}
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" onClick={() => setDeptModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={savingDept}>
+              {savingDept ? 'Saving...' : editingDeptId ? 'Save Changes' : 'Create Department'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteDeptTarget)}
+        onClose={() => {
+          setDeleteDeptTarget(null)
+          setDeleteDeptError('')
+        }}
+        title="Delete Department"
+        subtitle={deleteDeptTarget ? `${deleteDeptTarget.code} — ${deleteDeptTarget.name}` : ''}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-[#334E88]">
+            Deletes the department and its login account. Departments with existing bookings cannot be deleted.
+          </p>
+          {deleteDeptError && <Alert tone="error">{deleteDeptError}</Alert>}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="secondary"
+              disabled={Boolean(deletingDeptId)}
+              onClick={() => {
+                setDeleteDeptTarget(null)
+                setDeleteDeptError('')
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={Boolean(deletingDeptId)}
+              onClick={async () => {
+                setDeleteDeptError('')
+                setDeletingDeptId(deleteDeptTarget.id)
+                const { data, error: fnErr } = await supabase.functions.invoke('manage-department', {
+                  body: { action: 'delete', id: deleteDeptTarget.id },
+                })
+                setDeletingDeptId(null)
+                if (fnErr || data?.error) {
+                  setDeleteDeptError(data?.error || fnErr?.message || 'Failed to delete department.')
+                  return
+                }
+                setDeleteDeptTarget(null)
+                setMessage('Department deleted.')
+                loadAll()
+              }}
+            >
+              {deletingDeptId ? 'Deleting...' : 'Delete Department'}
             </Button>
           </div>
         </div>

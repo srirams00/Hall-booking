@@ -35,7 +35,7 @@ const SESSION_LABELS = {
 
 const SESSION_COLORS = {
   available: 'bg-emerald-500',
-  approved: 'bg-rose-500',
+  approved: 'bg-red-600',
   pending: 'bg-amber-400',
 }
 
@@ -383,12 +383,12 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                 </div>
               )}
               {hall.did_you_know?.trim() && (
-                <div className="rounded-2xl border border-[#BFDBFE] bg-[#F5F9FF] p-4">
-                  <h5 className="flex items-center gap-2 text-sm font-bold text-[#0B1F52]">
-                    <Info size={17} weight="fill" className="text-[#1A5BFA]" />
+                <div className="rounded-2xl border border-[#D97706]/40 bg-[#FFFBEB] p-4">
+                  <h5 className="flex items-center gap-2 text-sm font-bold text-[#D97706]">
+                    <Info size={17} weight="fill" className="text-[#D97706]" />
                     Did you know?
                   </h5>
-                  <p className="mt-2 text-sm text-[#334E88]">{hall.did_you_know}</p>
+                  <p className="mt-2 text-sm text-[#78350F]">{hall.did_you_know}</p>
                 </div>
               )}
             </section>
@@ -437,39 +437,68 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                     const availability = getDateSessionAvailability(calendarSlots, calendarDay.dateString)
                     const isPast = calendarDay.dateString < today
                     const disabled = isPast || availabilityLoading
-                    const accessibleStatus = `Morning ${availability.morning}, afternoon ${availability.afternoon}`
+                    const isSelected = date === calendarDay.dateString
+                    const isAllAvailable = availability.morning === 'available' && availability.afternoon === 'available'
+                    const isAllBooked = availability.morning === 'approved' && availability.afternoon === 'approved'
+                    const isAllPending = availability.morning === 'pending' && availability.afternoon === 'pending'
+                    const accessibleStatus = isPast
+                      ? 'Past date, unavailable'
+                      : `Morning ${availability.morning}, afternoon ${availability.afternoon}`
                     return (
                       <button
                         key={calendarDay.dateString}
                         type="button"
                         disabled={disabled}
                         aria-label={`${formatDate(calendarDay.dateString)}. ${accessibleStatus}`}
-                        aria-pressed={date === calendarDay.dateString}
+                        aria-pressed={isSelected}
                         onClick={() => {
                           setDate(calendarDay.dateString)
                           setError('')
                         }}
                         className={cn(
-                          'relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold text-white transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA] sm:h-11',
-                          disabled && 'cursor-not-allowed opacity-30',
-                          !disabled && 'hover:brightness-95',
-                          date === calendarDay.dateString && 'z-10 ring-2 ring-[#0B1F52] ring-offset-1'
+                          'relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA] sm:h-11',
+                          isPast
+                            ? 'cursor-not-allowed border border-white bg-white text-slate-400 ring-1 ring-slate-100'
+                            : isAllAvailable
+                              ? isSelected
+                                ? 'border-2 border-emerald-500 bg-emerald-500 text-white'
+                                : 'border-2 border-emerald-500 bg-white text-slate-600 hover:bg-emerald-50'
+                              : isAllBooked
+                                ? 'border border-red-600 bg-red-600 text-white hover:brightness-95'
+                                : isAllPending
+                                  ? 'border border-amber-400 bg-amber-400 text-[#0B1F52] hover:brightness-95'
+                                  : 'border border-slate-200 text-white hover:brightness-95',
+                          !isPast && disabled && 'cursor-not-allowed opacity-60',
+                          isSelected && !isAllAvailable && 'shadow-md'
                         )}
                       >
-                        <span className="absolute inset-0 grid grid-cols-2" aria-hidden="true">
-                          <span className={SESSION_COLORS[availability.morning]} />
-                          <span className={SESSION_COLORS[availability.afternoon]} />
+                        {!isPast && !isAllAvailable && !isAllBooked && !isAllPending && (
+                          <span className="absolute inset-0 grid grid-cols-2" aria-hidden="true">
+                            <span className={SESSION_COLORS[availability.morning]} />
+                            <span className={SESSION_COLORS[availability.afternoon]} />
+                          </span>
+                        )}
+                        <span className={cn('relative', !isPast && !isAllAvailable && !isAllPending && 'drop-shadow-xs')}>
+                          {calendarDay.date.getDate()}
                         </span>
-                        <span className="relative drop-shadow-sm">{calendarDay.date.getDate()}</span>
                       </button>
                     )
                   })}
                 </div>
 
                 <div className="flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[#334E88]">
-                  <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-emerald-500" /> Available</span>
-                  <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-rose-500" /> Approved booking</span>
-                  <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-amber-400" /> Waiting request</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="size-2.5 rounded-full border-2 border-emerald-500 bg-white" /> Available
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="size-2.5 rounded-full bg-red-600" /> Booked
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="size-2.5 rounded-full bg-amber-400" /> Requested
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="size-2.5 rounded-full border border-slate-200 bg-white" /> Past date
+                  </span>
                 </div>
                 <p className="text-[11px] text-[#334E88]">Each date is split into morning (until 1:00 PM) and afternoon sessions. Past dates are unavailable.</p>
 

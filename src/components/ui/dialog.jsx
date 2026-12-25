@@ -4,21 +4,32 @@ import { X } from '@phosphor-icons/react'
 import { cn } from '../../lib/utils'
 
 let openModalCount = 0
+let previousHtmlOverflow = ''
 let previousBodyOverflow = ''
+let previousBodyPaddingRight = ''
 let previousRootInert = false
 
 function useModalLock(open, panelRef) {
   useEffect(() => {
     if (!open) return
 
+    const html = document.documentElement
     const root = document.getElementById('root')
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null
 
     if (openModalCount === 0) {
+      const scrollbarWidth = window.innerWidth - html.clientWidth
+      previousHtmlOverflow = html.style.overflow
       previousBodyOverflow = document.body.style.overflow
+      previousBodyPaddingRight = document.body.style.paddingRight
+
+      html.style.overflow = 'hidden'
       document.body.style.overflow = 'hidden'
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`
+      }
       if (root) {
         previousRootInert = root.inert
         root.inert = true
@@ -31,7 +42,9 @@ function useModalLock(open, panelRef) {
     return () => {
       openModalCount = Math.max(0, openModalCount - 1)
       if (openModalCount === 0) {
+        html.style.overflow = previousHtmlOverflow
         document.body.style.overflow = previousBodyOverflow
+        document.body.style.paddingRight = previousBodyPaddingRight
         if (root) {
           root.inert = previousRootInert
         }
@@ -49,7 +62,7 @@ export function Dialog({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F52]/55 p-2 backdrop-blur-[2px] sm:p-4 lg:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-[#0B1F52]/55 p-2 backdrop-blur-[2px] sm:p-4 lg:p-6"
     >
       <div
         ref={panelRef}
@@ -76,7 +89,7 @@ export function Dialog({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', 
             <X size={18} weight="bold" />
           </button>
         </div>
-        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>
+        <div className="overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div>
       </div>
     </div>,
     document.body
@@ -91,7 +104,7 @@ export function Sheet({ open, onClose, title, subtitle, children }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#0B1F52]/50 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end overscroll-contain bg-[#0B1F52]/50 backdrop-blur-[2px]"
     >
       <div
         ref={panelRef}
@@ -115,7 +128,7 @@ export function Sheet({ open, onClose, title, subtitle, children }) {
             <X size={18} weight="bold" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">{children}</div>
       </div>
     </div>,
     document.body
