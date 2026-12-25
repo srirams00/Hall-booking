@@ -1,13 +1,34 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { supabase, isSupabaseConfigured, LOGIN_EMAIL_DOMAIN } from '../lib/supabase'
+import { clearCache } from '../lib/cache'
 import { resolveLoginEmail } from '../utils/bookingUtils'
+
+const PROFILE_CACHE_KEY = 'sjc_profile_cache'
+
+function readCachedProfile() {
+  try {
+    const raw = sessionStorage.getItem(PROFILE_CACHE_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function writeCachedProfile(profile) {
+  try {
+    if (profile) sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile))
+    else sessionStorage.removeItem(PROFILE_CACHE_KEY)
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
-  const [profile, setProfile] = useState(null)
-  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [profile, setProfile] = useState(() => (isSupabaseConfigured ? readCachedProfile() : null))
+  const [loading, setLoading] = useState(() => isSupabaseConfigured && !readCachedProfile())
 
   const loadProfile = useCallback(async (userId) => {
     if (!supabase || !userId) {
@@ -23,9 +44,11 @@ export function AuthProvider({ children }) {
     if (error) {
       console.error('Failed to load profile:', error.message)
       setProfile(null)
+      writeCachedProfile(null)
       return null
     }
     setProfile(data)
+    writeCachedProfile(data)
     return data
   }, [])
 
@@ -82,6 +105,8 @@ export function AuthProvider({ children }) {
     if (supabase) await supabase.auth.signOut()
     setSession(null)
     setProfile(null)
+    writeCachedProfile(null)
+    clearCache()
   }
 
   return (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { SignOut, List, X } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
+import { prefetchRoute } from '../lib/routePrefetch'
 import { cn } from '../lib/utils'
 import logo from '../assets/logo.png'
 
@@ -58,6 +59,8 @@ export default function Navbar() {
               <Link
                 key={item.path}
                 to={item.path}
+                onMouseEnter={() => prefetchRoute(item.path)}
+                onFocus={() => prefetchRoute(item.path)}
                 className={cn(
                   'relative py-1 text-sm font-semibold whitespace-nowrap transition lg:text-[15px]',
                   active

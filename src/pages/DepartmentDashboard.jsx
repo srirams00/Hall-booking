@@ -30,9 +30,10 @@ export default function DepartmentDashboard() {
     }
     const { data, error: fetchError } = await supabase
       .from('bookings')
-      .select('*, hall:halls(id, name, capacity), department:departments(id, code, name)')
+      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name, capacity), department:departments(id, code, name)')
       .eq('department_id', profile.department_id)
       .order('created_at', { ascending: false })
+      .limit(200)
 
     if (fetchError) setError(fetchError.message)
     else setBookings(data || [])

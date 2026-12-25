@@ -45,6 +45,12 @@ export default function AuditDrawer({ booking, onClose }) {
               {booking.contact_email && <p className="break-all"><strong className="font-semibold">Email:</strong> {booking.contact_email}</p>}
               <p className="tabular-nums"><strong className="font-semibold">Phone:</strong> {booking.contact_phone}</p>
             </div>
+            {booking.is_priority && (
+              <div className="mt-1.5 rounded-lg border border-[#D97706]/40 bg-[#FFFBEB] px-3 py-2 text-xs text-[#78350F]">
+                <p className="font-bold uppercase tracking-wide text-[#D97706]">High Priority</p>
+                {booking.priority_reason && <p className="mt-0.5">{booking.priority_reason}</p>}
+              </div>
+            )}
             {booking.manager_note && (
               <p className="mt-1.5 border-t border-[#BFDBFE] pt-2">
                 <strong className="font-semibold">Manager note:</strong> {booking.manager_note}

@@ -10,6 +10,7 @@ import {
   ClockCounterClockwise,
 } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
+import { invalidateCache } from '../lib/cache'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
 import { Button } from '../components/ui/button'
@@ -86,8 +87,9 @@ export default function ManagerDashboard() {
     const [bRes, hRes, dRes] = await Promise.all([
       supabase
         .from('bookings')
-        .select('*, hall:halls(id, name), department:departments(id, code, name)')
-        .order('created_at', { ascending: false }),
+        .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)')
+        .order('created_at', { ascending: false })
+        .limit(200),
       supabase.from('halls').select('*').order('name'),
       supabase
         .from('departments')
@@ -143,6 +145,7 @@ export default function ManagerDashboard() {
           ? 'Booking declined.'
           : 'Date change request sent to department for confirmation.'
     )
+    invalidateCache('calendar:')
     await loadAll()
     return true
   }
@@ -238,6 +241,7 @@ export default function ManagerDashboard() {
     setHallModalOpen(false)
     setEditingHallImageKey('')
     setMessage(editingHallId ? 'Hall updated.' : 'Hall added.')
+    invalidateCache('halls:')
     loadAll()
   }
 
@@ -263,6 +267,7 @@ export default function ManagerDashboard() {
 
     setDeleteHallTarget(null)
     setMessage(`Hall "${deleteHallTarget.name}" deleted.`)
+    invalidateCache('halls:')
     await loadAll()
   }
 
@@ -470,6 +475,11 @@ export default function ManagerDashboard() {
                               <td className="px-4 py-3">
                                 <p className="font-semibold text-[#0B1F52]">{b.hall?.name}</p>
                                 <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
+                                {b.is_priority && (
+                                  <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#D97706] ring-1 ring-inset ring-[#D97706]/35">
+                                    High Priority
+                                  </span>
+                                )}
                                 {conflict && (
                                   <p className="mt-1 text-xs font-semibold text-rose-700 tabular-nums">
                                     Conflicts with {conflict.booking_code} ({formatTime12h(conflict.start_time)}–{formatTime12h(conflict.end_time)})

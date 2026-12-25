@@ -9,12 +9,14 @@ import {
 } from '@phosphor-icons/react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { getCached, setCached, invalidateCache } from '../lib/cache'
 import { useAuth } from '../context/AuthContext'
 import { getHallImage } from '../utils/hallImages'
 import {
   formatDate,
   formatTime12h,
   isValidTimeRange,
+  parseFlexibleTime,
   rangesOverlap,
   validateBookingFacultyFields,
 } from '../utils/bookingUtils'
@@ -26,7 +28,7 @@ import {
 import { cn } from '../lib/utils'
 import { Dialog } from './ui/dialog'
 import { Button } from './ui/button'
-import { Input, Alert } from './ui/primitives'
+import { Input, Textarea, Alert } from './ui/primitives'
 
 const SESSION_LABELS = {
   morning: 'Morning (until 1:00 PM)',
@@ -67,14 +69,20 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
   })
-  const [startTime, setStartTime] = useState('')
-  const [endTime, setEndTime] = useState('')
+  const [startTimeText, setStartTimeText] = useState('')
+  const [endTimeText, setEndTimeText] = useState('')
+  const startTime = parseFlexibleTime(startTimeText)
+  const endTime = parseFlexibleTime(endTimeText)
   const [facultyName, setFacultyName] = useState('')
   const [facultyId, setFacultyId] = useState('')
   const [facultyEmail, setFacultyEmail] = useState('')
   const [facultyPhone, setFacultyPhone] = useState(profile?.phone || '')
   const [eventTitle, setEventTitle] = useState('')
   const [expectedAudience, setExpectedAudience] = useState('')
+  const [isPriority, setIsPriority] = useState(false)
+  const [priorityReason, setPriorityReason] = useState('')
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [submittedBooking, setSubmittedBooking] = useState(null)
   const [calendarSlots, setCalendarSlots] = useState([])
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
   const [availabilityError, setAvailabilityError] = useState('')
@@ -98,6 +106,16 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     }
 
     let active = true
+    const cacheKey = `calendar:${hall.id}:${monthRange.from}`
+    const cached = getCached(cacheKey, 60 * 1000)
+    if (cached) {
+      setCalendarSlots(cached)
+      setAvailabilityError('')
+      setAvailabilityNotice('')
+      setAvailabilityLoading(false)
+      return () => { active = false }
+    }
+
     const loadAvailability = async () => {
       setCalendarSlots([])
       setAvailabilityError('')
@@ -161,7 +179,9 @@ export default function BookingModal({ hall, onClose, onBooked }) {
           setAvailabilityError(fetchError.message)
           setCalendarSlots([])
         } else {
-          setCalendarSlots(data || [])
+          const rows = data || []
+          setCalendarSlots(rows)
+          setCached(cacheKey, rows)
         }
       } catch (requestError) {
         if (!active) return
@@ -210,8 +230,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     const nextMonth = new Date(displayMonth.getFullYear(), displayMonth.getMonth() + offset, 1)
     setDisplayMonth(nextMonth)
     setDate('')
-    setStartTime('')
-    setEndTime('')
+    setStartTimeText('')
+    setEndTimeText('')
     setError('')
   }
 
@@ -242,7 +262,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     setStep(2)
   }
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
     setError('')
 
@@ -285,31 +305,50 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       setError(`Expected audience count must be between 1 and ${hall.capacity}.`)
       return
     }
+    if (isPriority && !priorityReason.trim()) {
+      setError('Add a reason for marking this request as high priority.')
+      return
+    }
     if (!supabase) {
       setError('The booking service is not configured.')
       return
     }
 
+    setConfirmOpen(true)
+  }
+
+  const handleConfirmedSubmit = async () => {
+    setError('')
     setSubmitting(true)
-    let insertError
+    const audience = Number(expectedAudience)
+    let inserted = null
+    let insertError = null
     try {
-      const result = await supabase.from('bookings').insert({
-        hall_id: hall.id,
-        department_id: profile.department_id,
-        created_by: profile.id,
-        event_date: date,
-        start_time: startTime,
-        end_time: endTime,
-        event_title: eventTitle.trim(),
-        expected_audience: audience,
-        contact_name: facultyName.trim(),
-        faculty_id: facultyId.trim(),
-        contact_email: facultyEmail.trim().toLowerCase(),
-        contact_phone: facultyPhone.trim(),
-        status: 'pending',
-      })
+      const result = await supabase
+        .from('bookings')
+        .insert({
+          hall_id: hall.id,
+          department_id: profile.department_id,
+          created_by: profile.id,
+          event_date: date,
+          start_time: startTime,
+          end_time: endTime,
+          event_title: eventTitle.trim(),
+          expected_audience: audience,
+          contact_name: facultyName.trim(),
+          faculty_id: facultyId.trim(),
+          contact_email: facultyEmail.trim().toLowerCase(),
+          contact_phone: facultyPhone.trim(),
+          is_priority: isPriority,
+          priority_reason: isPriority ? priorityReason.trim() : '',
+          status: 'pending',
+        })
+        .select('booking_code')
+        .single()
+      inserted = result.data
       insertError = result.error
     } catch (requestError) {
+      setConfirmOpen(false)
       setError(
         requestError instanceof Error ? requestError.message : 'Failed to submit the booking request.'
       )
@@ -319,14 +358,27 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     }
 
     if (insertError) {
+      setConfirmOpen(false)
       setError(insertError.message)
       return
     }
+    invalidateCache(`calendar:${hall.id}:`)
+    setConfirmOpen(false)
+    setSubmittedBooking({
+      booking_code: inserted?.booking_code || 'Submitted',
+      hallName: hall.name,
+      date,
+      startTime,
+      endTime,
+      eventTitle: eventTitle.trim(),
+      isPriority,
+      priorityReason: isPriority ? priorityReason.trim() : '',
+    })
     onBooked?.()
-    onClose()
   }
 
   return (
+    <>
     <Dialog
       open={Boolean(hall)}
       onClose={onClose}
@@ -545,11 +597,37 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="flex flex-col gap-1.5 text-sm">
                     <span className="font-semibold text-[#0B1F52]">Starting time</span>
-                    <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                    <Input
+                      type="text"
+                      inputMode="text"
+                      value={startTimeText}
+                      onChange={(e) => {
+                        setStartTimeText(e.target.value)
+                        setError('')
+                      }}
+                      placeholder="e.g. 9:30 AM or 09:30"
+                      required
+                    />
+                    {startTimeText.trim() && !startTime && (
+                      <span className="text-[11px] text-rose-600">Try 9:30 AM or 14:30</span>
+                    )}
                   </label>
                   <label className="flex flex-col gap-1.5 text-sm">
                     <span className="font-semibold text-[#0B1F52]">Ending time</span>
-                    <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+                    <Input
+                      type="text"
+                      inputMode="text"
+                      value={endTimeText}
+                      onChange={(e) => {
+                        setEndTimeText(e.target.value)
+                        setError('')
+                      }}
+                      placeholder="e.g. 12:30 PM or 16:30"
+                      required
+                    />
+                    {endTimeText.trim() && !endTime && (
+                      <span className="text-[11px] text-rose-600">Try 12:30 PM or 16:30</span>
+                    )}
                   </label>
                 </div>
                 {conflict && (
@@ -649,6 +727,41 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                         </label>
                       </div>
                     </section>
+
+                    <section className="flex flex-col gap-3">
+                      <h5 className="border-b border-[#BFDBFE] pb-1.5 text-xs font-bold uppercase tracking-wider text-[#334E88]">
+                        Priority
+                      </h5>
+                      <label className="flex items-start gap-2.5 text-sm text-[#0B1F52] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isPriority}
+                          onChange={(e) => {
+                            setIsPriority(e.target.checked)
+                            if (!e.target.checked) setPriorityReason('')
+                          }}
+                          className="mt-0.5 size-4 rounded border-[#BFDBFE] text-[#D97706] focus:ring-[#D97706]"
+                        />
+                        <span>
+                          <span className="font-semibold">High priority request</span>
+                          <span className="block text-xs text-[#334E88]">
+                            Check only for urgent events such as chief guest visits or accreditation reviews.
+                          </span>
+                        </span>
+                      </label>
+                      {isPriority && (
+                        <label className="flex flex-col gap-1.5 text-sm">
+                          <span className="font-semibold text-[#0B1F52]">Reason for high priority</span>
+                          <Textarea
+                            rows={2}
+                            required
+                            value={priorityReason}
+                            onChange={(e) => setPriorityReason(e.target.value)}
+                            placeholder="Explain why this booking needs urgent review."
+                          />
+                        </label>
+                      )}
+                    </section>
                   </>
                 )}
 
@@ -676,5 +789,107 @@ export default function BookingModal({ hall, onClose, onBooked }) {
         </div>
       </form>
     </Dialog>
+
+    <Dialog
+      open={confirmOpen}
+      onClose={() => { if (!submitting) setConfirmOpen(false) }}
+      title="Confirm booking request"
+      subtitle="Double-check every detail before sending this request for review."
+      maxWidth="max-w-lg"
+    >
+      <div className="flex flex-col gap-4">
+        <dl className="grid gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#F5F9FF] p-4 text-sm text-[#0B1F52]">
+          <div className="flex justify-between gap-3">
+            <dt className="text-[#334E88]">Hall</dt>
+            <dd className="font-semibold text-right">{hall.name}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-[#334E88]">Date &amp; time</dt>
+            <dd className="font-semibold text-right tabular-nums">
+              {formatDate(date)} · {formatTime12h(startTime)} – {formatTime12h(endTime)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-[#334E88]">Faculty</dt>
+            <dd className="font-semibold text-right">{facultyName.trim()} ({facultyId.trim()})</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-[#334E88]">Contact</dt>
+            <dd className="text-right text-xs text-[#334E88] tabular-nums">
+              {facultyEmail.trim().toLowerCase()} · {facultyPhone.trim()}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-[#334E88]">Event</dt>
+            <dd className="font-semibold text-right">{eventTitle.trim()} ({expectedAudience} guests)</dd>
+          </div>
+          {isPriority && (
+            <div className="border-t border-[#D97706]/30 pt-2.5">
+              <dt className="text-xs font-bold uppercase tracking-wide text-[#D97706]">High priority</dt>
+              <dd className="mt-0.5 text-xs text-[#78350F]">{priorityReason.trim()}</dd>
+            </div>
+          )}
+        </dl>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" disabled={submitting} onClick={() => setConfirmOpen(false)}>
+            Go back and edit
+          </Button>
+          <Button disabled={submitting} onClick={handleConfirmedSubmit}>
+            {submitting ? 'Submitting…' : 'Confirm and submit'}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+
+    <Dialog
+      open={Boolean(submittedBooking)}
+      onClose={onClose}
+      title="Booking requested"
+      subtitle="Your request is waiting for review."
+      maxWidth="max-w-md"
+    >
+      {submittedBooking && (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            <CheckCircle size={22} weight="fill" className="mt-0.5 shrink-0 text-emerald-600" />
+            <div>
+              <p className="font-semibold">Your booking request has been sent.</p>
+              <p className="mt-1 text-xs text-emerald-800">
+                Track its approval status anytime in My Bookings.
+              </p>
+            </div>
+          </div>
+          <dl className="grid gap-2 rounded-xl border border-[#BFDBFE] bg-[#F5F9FF] p-4 text-sm text-[#0B1F52]">
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#334E88]">Booking ID</dt>
+              <dd className="font-mono font-bold text-[#1A5BFA]">{submittedBooking.booking_code}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#334E88]">Hall</dt>
+              <dd className="font-semibold">{submittedBooking.hallName}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#334E88]">Date &amp; time</dt>
+              <dd className="font-semibold tabular-nums">
+                {formatDate(submittedBooking.date)} · {formatTime12h(submittedBooking.startTime)} – {formatTime12h(submittedBooking.endTime)}
+              </dd>
+            </div>
+            {submittedBooking.isPriority && (
+              <div className="flex justify-between gap-3 border-t border-[#D97706]/30 pt-2">
+                <dt className="font-semibold text-[#D97706]">Priority</dt>
+                <dd className="font-semibold text-[#D97706]">High priority</dd>
+              </div>
+            )}
+          </dl>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" onClick={onClose}>Done</Button>
+            <Button onClick={() => { onClose(); navigate('/department') }}>
+              View my bookings
+            </Button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+    </>
   )
 }

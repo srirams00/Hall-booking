@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Users, Snowflake, MagnifyingGlass, CalendarPlus } from '@phosphor-icons/react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
+import { getCached, setCached } from '../lib/cache'
 import { getHallImage } from '../utils/hallImages'
 import { Button } from '../components/ui/button'
 import { Card, Badge, Input, Select, Alert, Skeleton } from '../components/ui/primitives'
@@ -9,8 +10,9 @@ import BookingModal from '../components/BookingModal'
 
 export default function BrowseHalls() {
   const [searchParams] = useSearchParams()
-  const [halls, setHalls] = useState([])
-  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const cachedHalls = getCached('halls:active', 5 * 60 * 1000)
+  const [halls, setHalls] = useState(() => cachedHalls || [])
+  const [loading, setLoading] = useState(isSupabaseConfigured && !cachedHalls)
   const [error, setError] = useState('')
   const [query, setQuery] = useState(() => searchParams.get('q') || '')
   const [acFilter, setAcFilter] = useState('all')
@@ -20,16 +22,21 @@ export default function BrowseHalls() {
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return
+    if (getCached('halls:active', 5 * 60 * 1000)) return
     let active = true
     supabase
       .from('halls')
-      .select('*')
+      .select('id, name, capacity, has_ac, description, amenities, image_key, did_you_know')
       .eq('is_active', true)
       .order('name')
       .then(({ data, error: fetchError }) => {
         if (!active) return
         if (fetchError) setError(fetchError.message)
-        else setHalls(data || [])
+        else {
+          const rows = data || []
+          setHalls(rows)
+          setCached('halls:active', rows)
+        }
         setLoading(false)
       })
     return () => { active = false }
@@ -130,7 +137,7 @@ export default function BrowseHalls() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 2xl:gap-6">
-            {filtered.map((hall) => (
+            {filtered.map((hall, index) => (
               <Card
                 key={hall.id}
                 className="group flex h-full flex-col overflow-hidden transition hover:border-[#1A5BFA]/50 hover:shadow-md"
@@ -139,7 +146,8 @@ export default function BrowseHalls() {
                   <img
                     src={getHallImage(hall.image_key)}
                     alt={hall.name}
-                    loading="lazy"
+                    loading={index < 3 ? 'eager' : 'lazy'}
+                    decoding="async"
                     className="aspect-[16/10] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                   />
                 </div>

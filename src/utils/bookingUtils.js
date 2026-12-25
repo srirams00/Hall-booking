@@ -30,6 +30,29 @@ export function timeToMinutes(timeStr) {
   return hours * 60 + minutes
 }
 
+export function parseFlexibleTime(input) {
+  const raw = String(input || '').trim().toUpperCase()
+  if (!raw) return ''
+  const match12 = raw.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/)
+  if (match12) {
+    let h = Number(match12[1])
+    const m = Number(match12[2] || '0')
+    const period = match12[3]
+    if (h < 1 || h > 12 || m > 59) return ''
+    if (period === 'PM' && h < 12) h += 12
+    if (period === 'AM' && h === 12) h = 0
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+  }
+  const match24 = raw.match(/^(\d{1,2}):(\d{2})$/)
+  if (match24) {
+    const h = Number(match24[1])
+    const m = Number(match24[2])
+    if (h > 23 || m > 59) return ''
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+  }
+  return ''
+}
+
 export function formatTime12h(timeStr) {
   const total = timeToMinutes(timeStr)
   if (total === null) return String(timeStr || '')

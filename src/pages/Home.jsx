@@ -91,6 +91,8 @@ export default function Home() {
               <img
                 src={jubileeImg}
                 alt="Jubilee Building auditorium at St. Joseph's College"
+                fetchPriority="high"
+                decoding="async"
                 className="relative aspect-[4/3] max-h-[min(65vh,720px)] w-full rounded-3xl border-2 border-[#BFDBFE] object-cover shadow-xl"
               />
             </div>
