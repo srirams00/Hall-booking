@@ -6,14 +6,19 @@ import {
 } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/button'
+import lawleyImg from '../assets/halls/lawley.webp'
+import lawley480 from '../assets/halls/lawley-480.webp'
 import jubileeImg from '../assets/halls/jubilee.webp'
+import jubilee480 from '../assets/halls/jubilee-480.webp'
 import sailImg from '../assets/halls/sail.webp'
+import sail480 from '../assets/halls/sail-480.webp'
 import boardRoomImg from '../assets/halls/Board-Room.webp'
+import boardRoom480 from '../assets/halls/Board-Room-480.webp'
 
 const FEATURED = [
-  { name: 'Jubilee Building', capacity: '500 guests', tag: 'AC Auditorium', img: jubileeImg },
-  { name: 'Sail Auditorium', capacity: '300 guests', tag: 'Symposium Hall', img: sailImg },
-  { name: 'Board Room', capacity: '60 guests', tag: 'Executive Meeting', img: boardRoomImg },
+  { name: 'Jubilee Building', capacity: '500 guests', tag: 'AC Auditorium', img: jubileeImg, img480: jubilee480 },
+  { name: 'Sail Auditorium', capacity: '300 guests', tag: 'Symposium Hall', img: sailImg, img480: sail480 },
+  { name: 'Board Room', capacity: '60 guests', tag: 'Executive Meeting', img: boardRoomImg, img480: boardRoom480 },
 ]
 
 export default function Home() {
@@ -69,16 +74,17 @@ export default function Home() {
               </Button>
             </form>
 
-            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
-              <Link to="/halls" className="w-full sm:w-auto">
-                <Button variant="secondary" size="md" className="min-h-11 w-full sm:min-h-10 sm:w-auto">
-                  Browse all 12 halls
-                </Button>
-              </Link>
+            <div className="mt-5 flex flex-wrap items-center gap-4">
               <Link to={dashboardPath} className="w-full sm:w-auto">
-                <Button variant="primary" size="md" className="min-h-11 w-full sm:min-h-10 sm:w-auto">
+                <Button variant="secondary" size="md" className="min-h-11 w-full sm:min-h-10 sm:w-auto">
                   {profile ? 'Open Dashboard' : 'Department / Staff Sign In'}
                 </Button>
+              </Link>
+              <Link
+                to="/halls"
+                className="text-sm font-semibold text-[#1A5BFA] underline decoration-[#1A5BFA]/40 underline-offset-4 transition hover:text-[#1449D1] hover:decoration-[#1449D1]"
+              >
+                Browse all 12 halls
               </Link>
             </div>
           </div>
@@ -90,8 +96,10 @@ export default function Home() {
                 aria-hidden="true"
               />
               <img
-                src={jubileeImg}
-                alt="Jubilee Building auditorium at St. Joseph's College"
+                src={lawleyImg}
+                srcSet={`${lawley480} 480w, ${lawleyImg} 900w`}
+                sizes="(max-width: 1023px) 92vw, 42vw"
+                alt="Lawley Hall heritage building at St. Joseph's College"
                 width={900}
                 height={600}
                 fetchPriority="high"
@@ -125,11 +133,13 @@ export default function Home() {
               <Link
                 key={hall.name}
                 to={`/halls?q=${encodeURIComponent(hall.name)}`}
-                className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#BFDBFE]/70 bg-white shadow-sm transition hover:border-[#1A5BFA]/50 hover:shadow-md"
+                className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#BFDBFE]/70 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-[#1A5BFA]/50 hover:shadow-md"
               >
                 <div className="overflow-hidden bg-[#EFF5FF]">
                   <img
                     src={hall.img}
+                    srcSet={`${hall.img480} 480w, ${hall.img} 900w`}
+                    sizes="(max-width: 639px) 92vw, (max-width: 1023px) 46vw, 31vw"
                     alt={hall.name}
                     width={900}
                     height={563}

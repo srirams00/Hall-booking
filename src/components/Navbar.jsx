@@ -44,7 +44,7 @@ export default function Navbar() {
             decoding="async"
             className="h-11 w-auto shrink-0 object-contain sm:h-12 lg:h-14"
           />
-          <div className="min-w-0 text-left leading-tight sm:text-center">
+          <div className="min-w-0 text-left leading-tight">
             <p className="font-[var(--font-display)] text-xs font-extrabold tracking-tight text-white sm:whitespace-nowrap sm:text-base lg:text-lg">
               St. Joseph&apos;s College (Autonomous)
             </p>
