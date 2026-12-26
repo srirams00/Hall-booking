@@ -23,6 +23,7 @@ import {
 import {
   getCalendarDays,
   getDateSessionAvailability,
+  hasPendingBookingOnDate,
   toLocalDateString,
 } from '../utils/availabilityUtils'
 import { cn } from '../lib/utils'
@@ -495,8 +496,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                     const isSelected = date === calendarDay.dateString
                     const isAllAvailable = availability.morning === 'available' && availability.afternoon === 'available'
                     const isAllBooked = availability.morning === 'approved' && availability.afternoon === 'approved'
-                    const isAllPending = availability.morning === 'pending' && availability.afternoon === 'pending'
                     const hasApprovedSession = availability.morning === 'approved' || availability.afternoon === 'approved'
+                    const hasPendingBooking = hasPendingBookingOnDate(calendarSlots, calendarDay.dateString)
                     const accessibleStatus = isPast
                       ? 'Past date, unavailable'
                       : `Morning ${availability.morning}, afternoon ${availability.afternoon}`
@@ -515,14 +516,14 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                           'relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA] sm:h-11',
                           isPast
                             ? 'cursor-not-allowed border border-white bg-white text-slate-400 ring-1 ring-slate-100'
-                            : isAllAvailable
-                              ? isSelected
-                                ? 'border-2 border-emerald-500 bg-emerald-500 text-white'
-                                : 'border-2 border-emerald-500 bg-white text-slate-600 hover:bg-emerald-50'
-                              : isAllBooked
-                                ? 'border border-red-600 bg-red-600 text-white hover:brightness-95'
-                                : isAllPending
-                                  ? 'border border-amber-400 bg-amber-400 text-[#0B1F52] hover:brightness-95'
+                            : hasPendingBooking
+                              ? 'border-2 border-amber-400 bg-white text-[#0B1F52]'
+                              : isAllAvailable
+                                ? isSelected
+                                  ? 'border-2 border-emerald-500 bg-emerald-500 text-white'
+                                  : 'border-2 border-emerald-500 bg-white text-slate-600 hover:bg-emerald-50'
+                                : isAllBooked
+                                  ? 'border border-red-600 bg-red-600 text-white hover:brightness-95'
                                   : hasApprovedSession
                                     ? 'border border-slate-200 text-white hover:brightness-95'
                                     : 'border border-slate-200 text-[#0B1F52] hover:brightness-95',
@@ -530,13 +531,13 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                           isSelected && !isAllAvailable && 'shadow-md'
                         )}
                       >
-                        {!isPast && !isAllAvailable && !isAllBooked && !isAllPending && (
+                        {!isPast && !hasPendingBooking && !isAllAvailable && !isAllBooked && (
                           <span className="absolute inset-0 grid grid-cols-2" aria-hidden="true">
                             <span className={SESSION_COLORS[availability.morning]} />
                             <span className={SESSION_COLORS[availability.afternoon]} />
                           </span>
                         )}
-                        <span className={cn('relative', !isPast && !isAllAvailable && !isAllPending && 'drop-shadow-xs')}>
+                        <span className={cn('relative', !isPast && !isAllAvailable && !hasPendingBooking && 'drop-shadow-xs')}>
                           {calendarDay.date.getDate()}
                         </span>
                       </button>

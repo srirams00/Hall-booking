@@ -50,3 +50,7 @@ export function getDateSessionAvailability(slots, dateString) {
     afternoon: sessionStatus(dateSlots, SESSION_RANGES.afternoon),
   }
 }
+
+export function hasPendingBookingOnDate(slots, dateString) {
+  return slots.some((slot) => slot.event_date === dateString && slot.status === 'pending')
+}
