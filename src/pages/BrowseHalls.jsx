@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Users, Snowflake, MagnifyingGlass, CalendarPlus } from '@phosphor-icons/react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { getCached, setCached } from '../lib/cache'
-import { getHallImage } from '../utils/hallImages'
+import { getHallImage, getHallImageSrcSet } from '../utils/hallImages'
 import { Button } from '../components/ui/button'
 import { Card, Badge, Input, Select, Alert, Skeleton } from '../components/ui/primitives'
 
@@ -146,6 +146,8 @@ export default function BrowseHalls() {
                 <div className="overflow-hidden bg-[#EFF5FF]">
                   <img
                     src={getHallImage(hall.image_key)}
+                    srcSet={getHallImageSrcSet(hall.image_key)}
+                    sizes="(max-width: 639px) 92vw, (max-width: 1023px) 46vw, (max-width: 1279px) 31vw, 23vw"
                     alt={hall.name}
                     width={900}
                     height={563}

@@ -9,6 +9,7 @@ import {
 } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
 import { invalidateCache } from '../lib/cache'
+import { useIsDesktop } from '../lib/useIsDesktop'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
 import { Button } from '../components/ui/button'
@@ -23,6 +24,7 @@ import {
 } from '../utils/bookingUtils'
 
 export default function PrincipalDashboard() {
+  const isDesktop = useIsDesktop()
   const [bookings, setBookings] = useState([])
   const [halls, setHalls] = useState([])
   const [loading, setLoading] = useState(true)
@@ -302,10 +304,10 @@ export default function PrincipalDashboard() {
               <Card className="overflow-hidden">
                 {filtered.length === 0 ? (
                   <p className="p-8 text-center text-sm text-[#334E88] sm:p-10">No bookings found.</p>
-                ) : (
+                ) : !isDesktop ? (
                   <>
                     {/* Mobile card layout */}
-                    <div className="divide-y divide-[#BFDBFE] md:hidden">
+                    <div className="divide-y divide-[#BFDBFE]">
                       {filtered.map((b) => {
                         const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
                         return (
@@ -377,9 +379,11 @@ export default function PrincipalDashboard() {
                         )
                       })}
                     </div>
-
+                  </>
+                ) : (
+                  <>
                     {/* Tablet & Desktop table */}
-                    <div className="hidden overflow-x-auto md:block">
+                    <div className="overflow-x-auto">
                       <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
                         <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
                           <tr>

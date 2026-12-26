@@ -24,6 +24,7 @@ import {
   isValidTimeRange,
 } from '../utils/bookingUtils'
 import { cn } from '../lib/utils'
+import { useIsDesktop } from '../lib/useIsDesktop'
 import { getHallImage } from '../utils/hallImages'
 
 const EMPTY_HALL = {
@@ -38,6 +39,7 @@ const EMPTY_HALL = {
 }
 
 export default function ManagerDashboard() {
+  const isDesktop = useIsDesktop()
   const [tab, setTab] = useState('requests')
   const [bookings, setBookings] = useState([])
   const [halls, setHalls] = useState([])
@@ -94,7 +96,7 @@ export default function ManagerDashboard() {
       supabase.from('halls').select('id, name, capacity, has_ac, description, did_you_know, amenities, image_key, is_active').order('name'),
       supabase
         .from('departments')
-        .select('*, profiles(id, email, role)')
+        .select('id, code, name, profiles(id, email, role)')
         .order('code'),
     ])
     if (bRes.error) setError(bRes.error.message)
@@ -434,10 +436,10 @@ export default function ManagerDashboard() {
             <Card className="overflow-hidden">
               {filteredBookings.length === 0 ? (
                 <p className="p-8 text-center text-sm text-[#334E88] sm:p-10">No bookings match this filter.</p>
-              ) : (
+              ) : !isDesktop ? (
                 <>
                   {/* Mobile card layout */}
-                  <div className="divide-y divide-[#BFDBFE] md:hidden">
+                  <div className="divide-y divide-[#BFDBFE]">
                     {filteredBookings.map((b) => {
                       const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
                       return (
@@ -514,9 +516,11 @@ export default function ManagerDashboard() {
                       )
                     })}
                   </div>
-
+                </>
+              ) : (
+                <>
                   {/* Tablet & Desktop table */}
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
                       <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
                         <tr>
@@ -743,10 +747,10 @@ export default function ManagerDashboard() {
                   setDeptError('')
                   setDeptModalOpen(true)
                 }
-                return (
+                return !isDesktop ? (
                   <>
                     {/* Mobile card layout */}
-                    <div className="divide-y divide-[#EFF5FF] md:hidden">
+                    <div className="divide-y divide-[#EFF5FF]">
                       {rows.map((d) => {
                         const prof = (d.profiles || []).find((p) => p.role === 'department')
                         return (
@@ -782,9 +786,11 @@ export default function ManagerDashboard() {
                         )
                       })}
                     </div>
-
+                  </>
+                ) : (
+                  <>
                     {/* Tablet & Desktop table */}
-                    <div className="hidden overflow-x-auto md:block">
+                    <div className="overflow-x-auto">
                       <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
                         <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
                           <tr>

@@ -10,6 +10,7 @@ import { Card, Alert, Input, Textarea, TableSkeleton, Spinner } from '../compone
 import { Dialog } from '../components/ui/dialog'
 import { formatDate, formatTime12h, isValidTimeRange, rangesOverlap } from '../utils/bookingUtils'
 import { cn } from '../lib/utils'
+import { useIsDesktop } from '../lib/useIsDesktop'
 
 const DEPT_STATUS_FILTERS = [
   ['all', 'All'],
@@ -22,6 +23,7 @@ const DEPT_STATUS_FILTERS = [
 
 export default function DepartmentDashboard() {
   const { profile } = useAuth()
+  const isDesktop = useIsDesktop()
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -280,10 +282,10 @@ export default function DepartmentDashboard() {
                 Show all bookings
               </Button>
             </div>
-          ) : (
+          ) : !isDesktop ? (
             <>
               {/* Mobile card layout */}
-              <div className="divide-y divide-[#BFDBFE] md:hidden">
+              <div className="divide-y divide-[#BFDBFE]">
                 {filteredBookings.map((b) => (
                   <div key={b.id} className="flex flex-col gap-3 p-4">
                     <div className="flex items-start justify-between gap-2">
@@ -325,9 +327,11 @@ export default function DepartmentDashboard() {
                   </div>
                 ))}
               </div>
-
+            </>
+          ) : (
+            <>
               {/* Tablet & Desktop table */}
-              <div className="hidden overflow-x-auto md:block">
+              <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-[#BFDBFE] text-left text-sm">
                   <thead className="bg-[#EFF5FF] text-xs font-bold uppercase tracking-wider text-[#334E88]">
                     <tr>
