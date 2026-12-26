@@ -15,6 +15,7 @@ import {
   getDateSessionAvailability,
   getMonthDateRange,
   getTodayIST,
+  hasPendingBookingOnDate,
   toLocalDateString,
 } from './availabilityUtils.js'
 
@@ -100,6 +101,7 @@ test('validateBookingFacultyFields validates name, ID, email, and 10-digit phone
   assert.match(validateBookingFacultyFields({ ...valid, facultyId: '' }), /ID/i)
   assert.match(validateBookingFacultyFields({ ...valid, email: 'bad-email' }), /email/i)
   assert.match(validateBookingFacultyFields({ ...valid, phone: '12345' }), /10 digits/i)
+  assert.match(validateBookingFacultyFields({ ...valid, phone: '' }), /10 digits/i)
 })
 
 test('calendar returns only dates for the selected month', () => {
@@ -148,4 +150,37 @@ test('getMonthDateRange computes exact inclusive month boundaries including leap
   assert.deepEqual(getMonthDateRange('2024-02'), { from: '2024-02-01', to: '2024-02-29' })
   assert.deepEqual(getMonthDateRange('2026-02'), { from: '2026-02-01', to: '2026-02-28' })
   assert.equal(getMonthDateRange('invalid'), null)
+})
+
+test('calendar places an approved session in the matching AM or PM half', () => {
+  assert.deepEqual(
+    getDateSessionAvailability(
+      [{ event_date: '2026-12-21', start_time: '10:00:00', end_time: '12:00:00', status: 'approved' }],
+      '2026-12-21'
+    ),
+    { morning: 'approved', afternoon: 'available' }
+  )
+  assert.deepEqual(
+    getDateSessionAvailability(
+      [{ event_date: '2026-12-21', start_time: '14:00:00', end_time: '16:00:00', status: 'approved' }],
+      '2026-12-21'
+    ),
+    { morning: 'available', afternoon: 'approved' }
+  )
+})
+
+test('calendar detects any pending booking on a date even when approved booking takes session precedence', () => {
+  const slots = [
+    { event_date: '2026-12-21', start_time: '10:00:00', end_time: '13:00:00', status: 'approved' },
+    { event_date: '2026-12-21', start_time: '11:00:00', end_time: '12:00:00', status: 'pending' },
+    { event_date: '2026-12-22', start_time: '15:00:00', end_time: '16:00:00', status: 'pending' },
+  ]
+
+  assert.deepEqual(getDateSessionAvailability(slots, '2026-12-21'), {
+    morning: 'approved',
+    afternoon: 'available',
+  })
+  assert.equal(hasPendingBookingOnDate(slots, '2026-12-21'), true)
+  assert.equal(hasPendingBookingOnDate(slots, '2026-12-22'), true)
+  assert.equal(hasPendingBookingOnDate(slots, '2026-12-23'), false)
 })

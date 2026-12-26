@@ -112,7 +112,7 @@ export default function Home() {
       </section>
 
       {/* Featured halls on white */}
-      <section className="fluid-section-y w-full border-t border-[#93C5FD]/60 bg-white">
+      <section className="fluid-section-y w-full bg-white">
         <div className="fluid-container">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-[60ch]">
