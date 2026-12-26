@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, ClockCounterClockwise, PencilSimple, XCircle } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
@@ -9,8 +9,13 @@ import { Button } from '../components/ui/button'
 import { Card, Alert, Input, Textarea, TableSkeleton, Spinner } from '../components/ui/primitives'
 import { Dialog } from '../components/ui/dialog'
 import { formatDate, formatTime12h, isValidTimeRange, rangesOverlap } from '../utils/bookingUtils'
+import { getTodayIST } from '../utils/availabilityUtils'
 import { cn } from '../lib/utils'
 import { useIsDesktop } from '../lib/useIsDesktop'
+
+const PAGE_SIZE = 25
+
+const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
 
 const DEPT_STATUS_FILTERS = [
   ['all', 'All'],
@@ -25,6 +30,9 @@ export default function DepartmentDashboard() {
   const { profile } = useAuth()
   const isDesktop = useIsDesktop()
   const [bookings, setBookings] = useState([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [counts, setCounts] = useState(EMPTY_COUNTS)
+  const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -42,17 +50,36 @@ export default function DepartmentDashboard() {
       setLoading(false)
       return
     }
-    const { data, error: fetchError } = await supabase
+    const from = page * PAGE_SIZE
+    const to = from + PAGE_SIZE - 1
+    let query = supabase
       .from('bookings')
-      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name, capacity), department:departments(id, code, name)')
+      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name, capacity), department:departments(id, code, name)', { count: 'exact' })
       .eq('department_id', profile.department_id)
       .order('created_at', { ascending: false })
-      .limit(200)
+      .range(from, to)
 
-    if (fetchError) setError(fetchError.message)
-    else setBookings(data || [])
+    if (statusFilter !== 'all') query = query.eq('status', statusFilter)
+    const q = search.trim()
+    if (q) {
+      query = query.or(`booking_code.ilike.%${q}%,event_title.ilike.%${q}%,contact_name.ilike.%${q}%`)
+    }
+
+    const [listRes, countRes] = await Promise.all([
+      query,
+      supabase.rpc('get_booking_counts'),
+    ])
+
+    if (listRes.error) setError(listRes.error.message)
+    else {
+      setBookings(listRes.data || [])
+      setTotalCount(listRes.count || 0)
+    }
+    if (!countRes.error && countRes.data) {
+      setCounts({ ...EMPTY_COUNTS, ...countRes.data })
+    }
     setLoading(false)
-  }, [profile?.department_id])
+  }, [profile?.department_id, page, statusFilter, search])
 
   useEffect(() => {
     const id = setTimeout(() => { loadBookings() }, 0)
@@ -72,7 +99,7 @@ export default function DepartmentDashboard() {
       note: '',
     })
     supabase
-      .rpc('get_approved_slots', { p_hall_id: booking.hall_id, p_from_date: new Date().toISOString().split('T')[0] })
+      .rpc('get_approved_slots', { p_hall_id: booking.hall_id, p_from_date: getTodayIST() })
       .then(({ data }) => setApprovedSlots(data || []))
   }
 
@@ -121,39 +148,21 @@ export default function DepartmentDashboard() {
     setError('')
     const previous = bookings
     setBookings((list) => list.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b)))
-    const { error: updateError } = await supabase
-      .from('bookings')
-      .update({ status: 'cancelled' })
-      .eq('id', bookingId)
-    if (updateError) {
+    const { error: rpcError } = await supabase.rpc('cancel_booking', {
+      p_booking_id: bookingId,
+      p_note: '',
+    })
+    if (rpcError) {
       setBookings(previous)
-      setError(updateError.message)
+      setError(rpcError.message)
       return
     }
+    setMessage('Booking cancelled.')
     loadBookings()
   }
 
-  const counts = {
-    total: bookings.length,
-    pending: bookings.filter((b) => b.status === 'pending').length,
-    rescheduled: bookings.filter((b) => b.status === 'rescheduled').length,
-    approved: bookings.filter((b) => b.status === 'approved').length,
-    declined: bookings.filter((b) => b.status === 'declined').length,
-  }
-
-  const filteredBookings = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return bookings.filter((b) => {
-      if (statusFilter !== 'all' && b.status !== statusFilter) return false
-      if (!q) return true
-      return (
-        String(b.booking_code || '').toLowerCase().includes(q) ||
-        String(b.hall?.name || '').toLowerCase().includes(q) ||
-        String(b.event_title || '').toLowerCase().includes(q) ||
-        String(b.contact_name || '').toLowerCase().includes(q)
-      )
-    })
-  }, [bookings, statusFilter, search])
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const filteredBookings = bookings
 
   return (
     <div>
@@ -198,7 +207,7 @@ export default function DepartmentDashboard() {
                 key={c.key}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setStatusFilter(c.key)}
+                onClick={() => { setStatusFilter(c.key); setPage(0) }}
                 className={cn(
                   'cursor-pointer rounded-xl border px-4 py-3 text-left transition last:col-span-2 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA] lg:last:col-span-1',
                   active
@@ -227,7 +236,7 @@ export default function DepartmentDashboard() {
         {error && <Alert tone="error">{error}</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
 
-        {!loading && bookings.length > 0 && (
+        {!loading && counts.total > 0 && (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-2">
               {DEPT_STATUS_FILTERS.map(([key, label]) => (
@@ -235,7 +244,7 @@ export default function DepartmentDashboard() {
                   key={key}
                   type="button"
                   aria-pressed={statusFilter === key}
-                  onClick={() => setStatusFilter(key)}
+                  onClick={() => { setStatusFilter(key); setPage(0) }}
                   className={cn(
                     'min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition',
                     statusFilter === key
@@ -250,7 +259,7 @@ export default function DepartmentDashboard() {
             <Input
               aria-label="Search department bookings"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(0) }}
               placeholder="Search code, hall, event..."
               className="w-full sm:max-w-xs"
             />
@@ -260,7 +269,7 @@ export default function DepartmentDashboard() {
         <Card className="overflow-hidden">
           {loading ? (
             <TableSkeleton rows={4} />
-          ) : bookings.length === 0 ? (
+          ) : counts.total === 0 ? (
             <div className="p-8 text-center sm:p-12">
               <p className="text-sm font-semibold text-[#0B1F52]">No booking requests yet.</p>
               <Link to="/halls" className="mt-3 inline-block">
@@ -384,6 +393,24 @@ export default function DepartmentDashboard() {
                 </table>
               </div>
             </>
+          )}
+          {!loading && totalCount > PAGE_SIZE && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#BFDBFE] bg-[#F5F9FF] px-4 py-3 text-xs text-[#334E88]">
+              <span className="tabular-nums">
+                Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} of {totalCount}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+                  Previous
+                </Button>
+                <span className="font-semibold text-[#0B1F52] tabular-nums">
+                  {page + 1} / {totalPages}
+                </span>
+                <Button variant="secondary" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+                  Next
+                </Button>
+              </div>
+            </div>
           )}
         </Card>
       </section>

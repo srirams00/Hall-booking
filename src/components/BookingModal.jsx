@@ -22,7 +22,9 @@ import {
 } from '../utils/bookingUtils'
 import {
   getCalendarDays,
+  getCurrentMonthIST,
   getDateSessionAvailability,
+  getTodayIST,
   toLocalDateString,
 } from '../utils/availabilityUtils'
 import { cn } from '../lib/utils'
@@ -52,8 +54,6 @@ const SESSION_STATUS_LABELS = {
   pending: 'Waiting',
 }
 
-const getToday = () => toLocalDateString(new Date())
-
 const getMonthRange = (monthDate) => ({
   from: toLocalDateString(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1)),
   to: toLocalDateString(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0)),
@@ -64,15 +64,16 @@ export default function BookingModal({ hall, onClose, onBooked }) {
   const navigate = useNavigate()
   const isManager = profile?.role === 'manager'
   const canBook = profile?.role === 'department' || isManager
-  const today = getToday()
+  const today = getTodayIST()
   const [step, setStep] = useState(1)
   const [departments, setDepartments] = useState(() => getCached('departments:list', 5 * 60 * 1000) || [])
   const [selectedDeptId, setSelectedDeptId] = useState('')
   const [approveNow, setApproveNow] = useState(true)
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const [date, setDate] = useState(today)
   const [displayMonth, setDisplayMonth] = useState(() => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), 1)
+    const [y, m] = getCurrentMonthIST().split('-').map(Number)
+    return new Date(y, m - 1, 1)
   })
   const [startTimeText, setStartTimeText] = useState('')
   const [endTimeText, setEndTimeText] = useState('')
@@ -370,6 +371,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
           contact_phone: facultyPhone.trim(),
           is_priority: isPriority,
           priority_reason: isPriority ? priorityReason.trim() : '',
+          idempotency_key: idempotencyKey,
           status: nextStatus,
           ...(nextStatus === 'approved'
             ? { decided_by: profile.id, decided_at: new Date().toISOString() }
@@ -391,9 +393,27 @@ export default function BookingModal({ hall, onClose, onBooked }) {
 
     if (insertError) {
       setConfirmOpen(false)
+      if (insertError.code === '23505' && /idempotency/i.test(insertError.message || '')) {
+        invalidateCache(`calendar:${hall.id}:`)
+        setSubmittedBooking({
+          booking_code: 'Already submitted',
+          hallName: hall.name,
+          departmentName,
+          date,
+          startTime,
+          endTime,
+          eventTitle: eventTitle.trim(),
+          status: nextStatus,
+          isPriority,
+          priorityReason: isPriority ? priorityReason.trim() : '',
+        })
+        onBooked?.()
+        return
+      }
       setError(insertError.message)
       return
     }
+    setIdempotencyKey(crypto.randomUUID())
     invalidateCache(`calendar:${hall.id}:`)
     setConfirmOpen(false)
     setSubmittedBooking({

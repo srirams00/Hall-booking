@@ -4,17 +4,19 @@ import { X } from '@phosphor-icons/react'
 import { cn } from '../../lib/utils'
 
 let openModalCount = 0
+const modalStack = []
 let previousHtmlOverflow = ''
 let previousBodyOverflow = ''
 let previousBodyPaddingRight = ''
 let previousRootInert = false
 
-function useModalLock(open, panelRef) {
+function useModalLock(open, panelRef, onClose) {
   useEffect(() => {
     if (!open) return
 
     const html = document.documentElement
     const root = document.getElementById('root')
+    const panel = panelRef.current
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null
@@ -36,10 +38,22 @@ function useModalLock(open, panelRef) {
       }
     }
     openModalCount += 1
+    if (panel) modalStack.push(panel)
 
-    panelRef.current?.focus({ preventScroll: true })
+    panel?.focus({ preventScroll: true })
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && onClose && modalStack[modalStack.length - 1] === panel) {
+        event.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
 
     return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      const idx = modalStack.indexOf(panel)
+      if (idx !== -1) modalStack.splice(idx, 1)
       openModalCount = Math.max(0, openModalCount - 1)
       if (openModalCount === 0) {
         html.style.overflow = previousHtmlOverflow
@@ -51,12 +65,12 @@ function useModalLock(open, panelRef) {
       }
       previouslyFocused?.focus({ preventScroll: true })
     }
-  }, [open, panelRef])
+  }, [open, panelRef, onClose])
 }
 
 export function Dialog({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', children }) {
   const panelRef = useRef(null)
-  useModalLock(open, panelRef)
+  useModalLock(open, panelRef, onClose)
 
   if (!open) return null
 
@@ -98,7 +112,7 @@ export function Dialog({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', 
 
 export function Sheet({ open, onClose, title, subtitle, children }) {
   const panelRef = useRef(null)
-  useModalLock(open, panelRef)
+  useModalLock(open, panelRef, onClose)
 
   if (!open) return null
 

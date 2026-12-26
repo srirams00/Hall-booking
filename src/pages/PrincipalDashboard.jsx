@@ -17,15 +17,23 @@ import { Card, Alert, Input, Select, Textarea, Skeleton, TableSkeleton, Spinner 
 import { Dialog } from '../components/ui/dialog'
 import {
   exportMonthlyReportPdf,
+  fetchAllBookingsForPeriod,
   findConflictingSlot,
   formatDate,
   formatTime12h,
   isValidTimeRange,
 } from '../utils/bookingUtils'
+import { getCurrentMonthIST, getMonthDateRange } from '../utils/availabilityUtils'
+
+const PAGE_SIZE = 25
+const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
 
 export default function PrincipalDashboard() {
   const isDesktop = useIsDesktop()
   const [bookings, setBookings] = useState([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [stats, setStats] = useState(EMPTY_COUNTS)
+  const [page, setPage] = useState(0)
   const [halls, setHalls] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -41,27 +49,41 @@ export default function PrincipalDashboard() {
   const [rescheduleTarget, setRescheduleTarget] = useState(null)
   const [rescheduleForm, setRescheduleForm] = useState({ date: '', start: '', end: '', note: '' })
 
-  const now = new Date()
-  const [reportMonth, setReportMonth] = useState(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  )
+  const [reportMonth, setReportMonth] = useState(() => getCurrentMonthIST())
 
   const loadAll = useCallback(async () => {
     if (!supabase) return
-    const [bRes, hRes] = await Promise.all([
-      supabase
-        .from('bookings')
-        .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)')
-        .order('event_date', { ascending: false })
-        .limit(200),
+    const from = page * PAGE_SIZE
+    const to = from + PAGE_SIZE - 1
+    let bQuery = supabase
+      .from('bookings')
+      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)', { count: 'exact' })
+      .range(from, to)
+
+    if (statusFilter !== 'all') bQuery = bQuery.eq('status', statusFilter)
+    if (hallFilter !== 'all') bQuery = bQuery.eq('hall_id', hallFilter)
+    if (statusFilter === 'pending') {
+      bQuery = bQuery.order('is_priority', { ascending: false })
+    }
+    bQuery = bQuery.order('event_date', { ascending: false })
+
+    const [bRes, countRes, hRes] = await Promise.all([
+      bQuery,
+      supabase.rpc('get_booking_counts'),
       supabase.from('halls').select('id, name').order('name'),
     ])
     if (bRes.error) setError(bRes.error.message)
-    else setBookings(bRes.data || [])
+    else {
+      setBookings(bRes.data || [])
+      setTotalCount(bRes.count || 0)
+    }
+    if (!countRes.error && countRes.data) {
+      setStats({ ...EMPTY_COUNTS, ...countRes.data })
+    }
     if (hRes.error) setError(hRes.error.message)
     else setHalls(hRes.data || [])
     setLoading(false)
-  }, [])
+  }, [page, statusFilter, hallFilter])
 
   useEffect(() => {
     const id = setTimeout(() => { loadAll() }, 0)
@@ -150,13 +172,6 @@ export default function PrincipalDashboard() {
     if (ok) setRescheduleTarget(null)
   }
 
-  const stats = useMemo(() => ({
-    total: bookings.length,
-    pending: bookings.filter((b) => b.status === 'pending').length,
-    approved: bookings.filter((b) => b.status === 'approved').length,
-    declined: bookings.filter((b) => b.status === 'declined').length,
-  }), [bookings])
-
   const hallUtilization = useMemo(() => {
     const map = {}
     bookings.forEach((b) => {
@@ -167,31 +182,23 @@ export default function PrincipalDashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1])
   }, [bookings])
 
-  const filtered = useMemo(() => {
-    const list = bookings.filter((b) => {
-      const matchStatus = statusFilter === 'all' || b.status === statusFilter
-      const matchHall = hallFilter === 'all' || b.hall_id === hallFilter
-      return matchStatus && matchHall
-    })
-    if (statusFilter === 'pending') {
-      return [...list].sort((a, b) => Number(Boolean(b.is_priority)) - Number(Boolean(a.is_priority)))
-    }
-    return list
-  }, [bookings, statusFilter, hallFilter])
-
-  const reportBookings = useMemo(
-    () => bookings.filter((b) => String(b.event_date || '').startsWith(reportMonth)),
-    [bookings, reportMonth]
-  )
+  const filtered = bookings
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
   const handleExportPdf = async () => {
+    const range = getMonthDateRange(reportMonth)
+    if (!range) return
     setExporting(true)
+    setError('')
     try {
+      const rows = await fetchAllBookingsForPeriod(supabase, range)
       await exportMonthlyReportPdf({
-        bookings: reportBookings,
+        bookings: rows,
         monthLabel: reportMonth,
         title: 'SJC Hall Utilization Report (Principal)',
       })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export report.')
     } finally {
       setExporting(false)
     }
@@ -285,7 +292,7 @@ export default function PrincipalDashboard() {
 
             <div className="flex min-w-0 flex-col gap-4">
               <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-                <Select aria-label="Filter bookings by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full sm:w-auto">
+                <Select aria-label="Filter bookings by status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="w-full sm:w-auto">
                   <option value="all">All Statuses</option>
                   <option value="pending">Pending</option>
                   <option value="rescheduled">Rescheduled</option>
@@ -293,7 +300,7 @@ export default function PrincipalDashboard() {
                   <option value="declined">Declined</option>
                   <option value="cancelled">Cancelled</option>
                 </Select>
-                <Select aria-label="Filter bookings by hall" value={hallFilter} onChange={(e) => setHallFilter(e.target.value)} className="w-full sm:w-auto">
+                <Select aria-label="Filter bookings by hall" value={hallFilter} onChange={(e) => { setHallFilter(e.target.value); setPage(0) }} className="w-full sm:w-auto">
                   <option value="all">All Halls</option>
                   {halls.map((h) => (
                     <option key={h.id} value={h.id}>{h.name}</option>
@@ -471,6 +478,24 @@ export default function PrincipalDashboard() {
                       </table>
                     </div>
                   </>
+                )}
+                {!loading && totalCount > PAGE_SIZE && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#BFDBFE] bg-[#F5F9FF] px-4 py-3 text-xs text-[#334E88]">
+                    <span className="tabular-nums">
+                      Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} of {totalCount}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+                        Previous
+                      </Button>
+                      <span className="font-semibold text-[#0B1F52] tabular-nums">
+                        {page + 1} / {totalPages}
+                      </span>
+                      <Button variant="secondary" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+                        Next
+                      </Button>
+                    </div>
+                  </div>
                 )}
               </Card>
             </div>

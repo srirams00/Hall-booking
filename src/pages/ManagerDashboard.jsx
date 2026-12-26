@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
   FilePdf,
@@ -19,14 +19,19 @@ import { Card, Alert, Input, Textarea, Select, TableSkeleton, Spinner } from '..
 import { Dialog } from '../components/ui/dialog'
 import {
   exportMonthlyReportPdf,
+  fetchAllBookingsForPeriod,
   findConflictingSlot,
   formatDate,
   formatTime12h,
   isValidTimeRange,
 } from '../utils/bookingUtils'
+import { getCurrentMonthIST, getMonthDateRange } from '../utils/availabilityUtils'
 import { cn } from '../lib/utils'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import { getHallImage } from '../utils/hallImages'
+
+const PAGE_SIZE = 25
+const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
 
 const EMPTY_HALL = {
   name: '',
@@ -43,6 +48,9 @@ export default function ManagerDashboard() {
   const isDesktop = useIsDesktop()
   const [tab, setTab] = useState('requests')
   const [bookings, setBookings] = useState([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [counts, setCounts] = useState(EMPTY_COUNTS)
+  const [page, setPage] = useState(0)
   const [halls, setHalls] = useState([])
   const [departments, setDepartments] = useState([])
   const [loading, setLoading] = useState(true)
@@ -79,21 +87,33 @@ export default function ManagerDashboard() {
   const [deleteDeptError, setDeleteDeptError] = useState('')
   const [deletingDeptId, setDeletingDeptId] = useState(null)
 
-  const now = new Date()
-  const [reportMonth, setReportMonth] = useState(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  )
+  const [reportMonth, setReportMonth] = useState(() => getCurrentMonthIST())
   const [exporting, setExporting] = useState(false)
 
   const loadAll = useCallback(async () => {
     if (!supabase) return
     setError('')
-    const [bRes, hRes, dRes] = await Promise.all([
-      supabase
-        .from('bookings')
-        .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)')
-        .order('created_at', { ascending: false })
-        .limit(200),
+    const from = page * PAGE_SIZE
+    const to = from + PAGE_SIZE - 1
+    let bQuery = supabase
+      .from('bookings')
+      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)', { count: 'exact' })
+      .range(from, to)
+
+    if (statusFilter !== 'all') bQuery = bQuery.eq('status', statusFilter)
+    if (statusFilter === 'pending') {
+      bQuery = bQuery.order('is_priority', { ascending: false })
+    }
+    bQuery = bQuery.order('created_at', { ascending: false })
+
+    const q = requestSearch.trim()
+    if (q) {
+      bQuery = bQuery.or(`booking_code.ilike.%${q}%,event_title.ilike.%${q}%,contact_name.ilike.%${q}%`)
+    }
+
+    const [bRes, countRes, hRes, dRes] = await Promise.all([
+      bQuery,
+      supabase.rpc('get_booking_counts'),
       supabase.from('halls').select('id, name, capacity, has_ac, description, did_you_know, amenities, image_key, is_active').order('name'),
       supabase
         .from('departments')
@@ -101,43 +121,27 @@ export default function ManagerDashboard() {
         .order('code'),
     ])
     if (bRes.error) setError(bRes.error.message)
-    else setBookings(bRes.data || [])
+    else {
+      setBookings(bRes.data || [])
+      setTotalCount(bRes.count || 0)
+    }
+    if (!countRes.error && countRes.data) {
+      setCounts({ ...EMPTY_COUNTS, ...countRes.data })
+    }
     if (hRes.error) setError(hRes.error.message)
     else setHalls(hRes.data || [])
     if (dRes.error) setError(dRes.error.message)
     else setDepartments(dRes.data || [])
     setLoading(false)
-  }, [])
+  }, [page, statusFilter, requestSearch])
 
   useEffect(() => {
     const id = setTimeout(() => { loadAll() }, 0)
     return () => clearTimeout(id)
   }, [loadAll])
 
-  const filteredBookings = useMemo(() => {
-    const q = requestSearch.trim().toLowerCase()
-    const list = bookings.filter((b) => {
-      const matchStatus = statusFilter === 'all' || b.status === statusFilter
-      if (!matchStatus) return false
-      if (!q) return true
-      return (
-        String(b.booking_code || '').toLowerCase().includes(q) ||
-        String(b.event_title || '').toLowerCase().includes(q) ||
-        String(b.hall?.name || '').toLowerCase().includes(q) ||
-        String(b.department?.name || '').toLowerCase().includes(q) ||
-        String(b.contact_name || '').toLowerCase().includes(q)
-      )
-    })
-    if (statusFilter === 'pending') {
-      return [...list].sort((a, b) => Number(Boolean(b.is_priority)) - Number(Boolean(a.is_priority)))
-    }
-    return list
-  }, [bookings, statusFilter, requestSearch])
-
-  const reportBookings = useMemo(
-    () => bookings.filter((b) => String(b.event_date || '').startsWith(reportMonth)),
-    [bookings, reportMonth]
-  )
+  const filteredBookings = bookings
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
   const handleDecision = async (bookingId, action, opts = {}) => {
     setError('')
@@ -308,19 +312,18 @@ export default function ManagerDashboard() {
   }
 
   const handleExportPdf = async () => {
+    const range = getMonthDateRange(reportMonth)
+    if (!range) return
     setExporting(true)
+    setError('')
     try {
-      await exportMonthlyReportPdf({ bookings: reportBookings, monthLabel: reportMonth })
+      const rows = await fetchAllBookingsForPeriod(supabase, range)
+      await exportMonthlyReportPdf({ bookings: rows, monthLabel: reportMonth })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export report.')
     } finally {
       setExporting(false)
     }
-  }
-
-  const counts = {
-    pending: bookings.filter((b) => b.status === 'pending').length,
-    rescheduled: bookings.filter((b) => b.status === 'rescheduled').length,
-    approved: bookings.filter((b) => b.status === 'approved').length,
-    declined: bookings.filter((b) => b.status === 'declined').length,
   }
 
   return (
@@ -387,6 +390,7 @@ export default function ManagerDashboard() {
                 onClick={() => {
                   setTab('requests')
                   setStatusFilter(c.key)
+                  setPage(0)
                 }}
                 className={cn(
                   'cursor-pointer rounded-xl border px-4 py-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA]',
@@ -421,7 +425,7 @@ export default function ManagerDashboard() {
                   <button
                     key={st}
                     type="button"
-                    onClick={() => setStatusFilter(st)}
+                    onClick={() => { setStatusFilter(st); setPage(0) }}
                     className={cn(
                       'min-h-9 rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition cursor-pointer',
                       statusFilter === st
@@ -436,7 +440,7 @@ export default function ManagerDashboard() {
               <Input
                 aria-label="Search booking requests"
                 value={requestSearch}
-                onChange={(e) => setRequestSearch(e.target.value)}
+                onChange={(e) => { setRequestSearch(e.target.value); setPage(0) }}
                 placeholder="Search code, hall, event, faculty..."
                 className="w-full sm:max-w-xs"
               />
@@ -621,6 +625,24 @@ export default function ManagerDashboard() {
                     </table>
                   </div>
                 </>
+              )}
+              {!loading && totalCount > PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#BFDBFE] bg-[#F5F9FF] px-4 py-3 text-xs text-[#334E88]">
+                  <span className="tabular-nums">
+                    Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} of {totalCount}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+                      Previous
+                    </Button>
+                    <span className="font-semibold text-[#0B1F52] tabular-nums">
+                      {page + 1} / {totalPages}
+                    </span>
+                    <Button variant="secondary" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+                      Next
+                    </Button>
+                  </div>
+                </div>
               )}
             </Card>
           </>
@@ -860,7 +882,7 @@ export default function ManagerDashboard() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
               <label className="text-sm font-semibold text-[#0B1F52]" htmlFor="mgr-month">Month:</label>
               <Input id="mgr-month" type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} className="w-full sm:w-auto" />
-              <span className="text-sm text-[#334E88] tabular-nums">{reportBookings.length} booking(s)</span>
+              <span className="text-sm text-[#334E88] tabular-nums">Full month export ({reportMonth})</span>
             </div>
             <Button onClick={handleExportPdf} disabled={exporting} className="min-h-11 w-full sm:min-h-10 sm:w-auto">
               {exporting ? <Spinner /> : <FilePdf size={17} weight="bold" />}

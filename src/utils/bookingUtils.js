@@ -114,6 +114,27 @@ export function validateBookingFacultyFields({ facultyName, facultyId, email, ph
   return ''
 }
 
+export async function fetchAllBookingsForPeriod(supabaseClient, { from, to, pageSize = 500 }) {
+  const rows = []
+  let offset = 0
+  while (true) {
+    const { data, error } = await supabaseClient
+      .from('bookings')
+      .select('booking_code, event_title, event_date, start_time, end_time, expected_audience, status, hall:halls(name), department:departments(code, name)')
+      .gte('event_date', from)
+      .lte('event_date', to)
+      .order('event_date', { ascending: true })
+      .order('start_time', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    const batch = data || []
+    rows.push(...batch)
+    if (batch.length < pageSize) break
+    offset += pageSize
+  }
+  return rows
+}
+
 export async function exportMonthlyReportPdf({ bookings, monthLabel, title = 'SJC Hall Booking Report' }) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'landscape' })

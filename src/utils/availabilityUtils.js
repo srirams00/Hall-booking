@@ -1,5 +1,44 @@
 import { timeToMinutes } from './bookingUtils.js'
 
+export const BOOKING_TIMEZONE = 'Asia/Kolkata'
+
+const istDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: BOOKING_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/**
+ * Returns YYYY-MM-DD in Asia/Kolkata regardless of browser/server timezone.
+ */
+export function getTodayIST(referenceDate = new Date()) {
+  return istDateFormatter.format(referenceDate)
+}
+
+/**
+ * Returns YYYY-MM in Asia/Kolkata regardless of browser/server timezone.
+ */
+export function getCurrentMonthIST(referenceDate = new Date()) {
+  return getTodayIST(referenceDate).slice(0, 7)
+}
+
+/**
+ * Returns inclusive { from, to } YYYY-MM-DD bounds for a YYYY-MM string.
+ */
+export function getMonthDateRange(monthStr) {
+  const match = String(monthStr || '').match(/^(\d{4})-(\d{2})$/)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  if (month < 1 || month > 12) return null
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return {
+    from: `${year}-${String(month).padStart(2, '0')}-01`,
+    to: `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+  }
+}
+
 const SESSION_RANGES = {
   morning: [0, 13 * 60],
   afternoon: [13 * 60, 24 * 60],

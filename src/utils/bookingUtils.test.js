@@ -11,7 +11,10 @@ import {
 } from './bookingUtils.js'
 import {
   getCalendarDays,
+  getCurrentMonthIST,
   getDateSessionAvailability,
+  getMonthDateRange,
+  getTodayIST,
   toLocalDateString,
 } from './availabilityUtils.js'
 
@@ -126,4 +129,23 @@ test('calendar marks approved and pending time ranges in their AM/PM session', (
     morning: 'available',
     afternoon: 'available',
   })
+})
+
+test('getTodayIST handles IST midnight and year boundaries accurately', () => {
+  // 2026-12-25 20:00 UTC is 2026-12-26 01:30 IST
+  const utcEvening = new Date('2026-12-25T20:00:00.000Z')
+  assert.equal(getTodayIST(utcEvening), '2026-12-26')
+  assert.equal(getCurrentMonthIST(utcEvening), '2026-12')
+
+  // 2026-12-31 19:00 UTC is 2027-01-01 00:30 IST
+  const yearBoundary = new Date('2026-12-31T19:00:00.000Z')
+  assert.equal(getTodayIST(yearBoundary), '2027-01-01')
+  assert.equal(getCurrentMonthIST(yearBoundary), '2027-01')
+})
+
+test('getMonthDateRange computes exact inclusive month boundaries including leap years', () => {
+  assert.deepEqual(getMonthDateRange('2026-12'), { from: '2026-12-01', to: '2026-12-31' })
+  assert.deepEqual(getMonthDateRange('2024-02'), { from: '2024-02-01', to: '2024-02-29' })
+  assert.deepEqual(getMonthDateRange('2026-02'), { from: '2026-02-01', to: '2026-02-28' })
+  assert.equal(getMonthDateRange('invalid'), null)
 })

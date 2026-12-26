@@ -67,7 +67,7 @@ function AppShell() {
           </Routes>
         </Suspense>
       </main>
-      <footer className="w-full bg-[#1A5BFA] py-6 text-xs text-white/85">
+      <footer className="w-full bg-[#1A5BFA] py-6 text-xs text-white">
         <div className="fluid-container flex flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
           <p>© {new Date().getFullYear()} St. Joseph&apos;s College (Autonomous) — Hall Management System</p>
           <a
