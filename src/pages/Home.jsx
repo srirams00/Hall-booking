@@ -6,6 +6,7 @@ import {
 } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/button'
+import arenaImg from '../assets/arena.jpg'
 import jubileeImg from '../assets/halls/jubilee.JPG'
 import sailImg from '../assets/halls/sail.jpg'
 import boardRoomImg from '../assets/halls/Board-Room.JPG'
@@ -84,25 +85,19 @@ export default function Home() {
           </div>
 
           <div className="min-w-0 lg:col-span-6 xl:col-span-5">
-            <div className="relative pb-2.5 pr-2.5 sm:pb-3 sm:pr-3">
-              <div
-                className="absolute bottom-0 right-0 left-2.5 top-2.5 rounded-3xl bg-[#BFDBFE] sm:left-3 sm:top-3"
-                aria-hidden="true"
-              />
-              <img
-                src={jubileeImg}
-                alt="Jubilee Building auditorium at St. Joseph's College"
-                fetchPriority="high"
-                decoding="async"
-                className="relative aspect-[4/3] max-h-[min(65vh,720px)] w-full rounded-3xl border-2 border-[#BFDBFE] object-cover shadow-xl"
-              />
-            </div>
+            <img
+              src={arenaImg}
+              alt="Campus arena filled with an audience during an event"
+              fetchPriority="high"
+              decoding="async"
+              className="aspect-[4/3] max-h-[min(65vh,720px)] w-full rounded-3xl object-cover"
+            />
           </div>
         </div>
       </section>
 
       {/* Featured halls on white */}
-      <section className="fluid-section-y w-full border-t border-[#93C5FD]/60 bg-white">
+      <section className="fluid-section-y w-full bg-white">
         <div className="fluid-container">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-[60ch]">

@@ -37,6 +37,25 @@ const EMPTY_HALL = {
   is_active: true,
 }
 
+async function getEdgeFunctionErrorMessage(error) {
+  const response = error?.context
+  if (!response || typeof response.text !== 'function') {
+    return error?.message || 'Failed to save department.'
+  }
+
+  const responseText = await response.text()
+  if (!responseText) return error?.message || 'Failed to save department.'
+
+  try {
+    const responseBody = JSON.parse(responseText)
+    if (typeof responseBody?.error === 'string') return responseBody.error
+  } catch {
+    return responseText
+  }
+
+  return error?.message || responseText
+}
+
 export default function ManagerDashboard() {
   const [tab, setTab] = useState('requests')
   const [bookings, setBookings] = useState([])
@@ -70,6 +89,12 @@ export default function ManagerDashboard() {
   const [deptModalOpen, setDeptModalOpen] = useState(false)
   const [editingDeptId, setEditingDeptId] = useState(null)
   const [deptForm, setDeptForm] = useState({ code: '', name: '', email: '', password: '' })
+  const [deptFieldReady, setDeptFieldReady] = useState({
+    code: false,
+    name: false,
+    email: false,
+    password: false,
+  })
   const [deptError, setDeptError] = useState('')
   const [savingDept, setSavingDept] = useState(false)
   const [deleteDeptTarget, setDeleteDeptTarget] = useState(null)
@@ -687,6 +712,7 @@ export default function ManagerDashboard() {
                 onClick={() => {
                   setEditingDeptId(null)
                   setDeptForm({ code: '', name: '', email: '', password: '' })
+                  setDeptFieldReady({ code: false, name: false, email: false, password: false })
                   setDeptError('')
                   setDeptModalOpen(true)
                 }}
@@ -720,6 +746,7 @@ export default function ManagerDashboard() {
                     email: prof?.email || `${d.code.toLowerCase()}@sjc-hall.local`,
                     password: '',
                   })
+                  setDeptFieldReady({ code: false, name: false, email: false, password: false })
                   setDeptError('')
                   setDeptModalOpen(true)
                 }
@@ -1050,28 +1077,66 @@ export default function ManagerDashboard() {
         subtitle={editingDeptId ? 'Leave password blank to keep the existing password.' : 'Creates the department record and its login account.'}
       >
         <form
+          autoComplete="off"
           onSubmit={async (e) => {
             e.preventDefault()
             setDeptError('')
-            setSavingDept(true)
-            const { data, error: fnErr } = await supabase.functions.invoke('manage-department', {
-              body: {
-                action: editingDeptId ? 'update' : 'create',
-                id: editingDeptId || undefined,
-                code: deptForm.code,
-                name: deptForm.name,
-                email: deptForm.email,
-                password: deptForm.password,
-              },
-            })
-            setSavingDept(false)
-            if (fnErr || data?.error) {
-              setDeptError(data?.error || fnErr?.message || 'Failed to save department.')
+            const code = deptForm.code.trim().toUpperCase()
+            const name = deptForm.name.trim()
+            const email = deptForm.email.trim().toLowerCase()
+            if (!/^[A-Z0-9_-]{2,12}$/.test(code)) {
+              setDeptError('ID Code must be 2–12 letters, numbers, hyphens, or underscores.')
               return
             }
-            setDeptModalOpen(false)
-            setMessage(editingDeptId ? 'Department updated.' : 'Department and login created.')
-            loadAll()
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+              setDeptError('Enter a valid login email address.')
+              return
+            }
+            if (!name) {
+              setDeptError('Department name is required.')
+              return
+            }
+            if ((!editingDeptId || deptForm.password) && deptForm.password.length < 8) {
+              setDeptError('Password must be at least 8 characters.')
+              return
+            }
+            const duplicateCode = departments.find(
+              (department) =>
+                department.id !== editingDeptId && department.code.toUpperCase() === code
+            )
+            if (duplicateCode) {
+              setDeptError(`Department ID Code "${code}" already exists.`)
+              return
+            }
+            setSavingDept(true)
+            try {
+              const { data, error: fnErr } = await supabase.functions.invoke('manage-department', {
+                body: {
+                  action: editingDeptId ? 'update' : 'create',
+                  id: editingDeptId || undefined,
+                  code,
+                  name,
+                  email,
+                  password: deptForm.password,
+                },
+              })
+              if (fnErr || data?.error) {
+                setDeptError(
+                  data?.error ||
+                    (fnErr ? await getEdgeFunctionErrorMessage(fnErr) : 'Failed to save department.')
+                )
+                return
+              }
+              setDeptModalOpen(false)
+              setMessage(editingDeptId ? 'Department updated.' : 'Department and login created.')
+              loadAll()
+            } catch (requestError) {
+              setDeptError(
+                requestError instanceof Error ? requestError.message : 'Failed to save department.'
+              )
+            } finally {
+              setSavingDept(false)
+            }
           }}
           className="flex flex-col gap-3"
         >
@@ -1079,15 +1144,37 @@ export default function ManagerDashboard() {
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-semibold text-[#0B1F52]">ID Code</span>
               <Input
+                name="department-code"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                readOnly={!deptFieldReady.code}
+                onFocus={() => setDeptFieldReady((ready) => ({ ...ready, code: true }))}
                 required
+                minLength={2}
+                maxLength={12}
+                pattern="[A-Za-z0-9_-]{2,12}"
+                title="Use 2–12 letters, numbers, hyphens, or underscores."
                 value={deptForm.code}
                 onChange={(e) => {
                   const code = e.target.value.toUpperCase()
-                  setDeptForm((f) => ({
-                    ...f,
-                    code,
-                    email: !editingDeptId && !f.email ? `${code.toLowerCase()}@sjc-hall.local` : f.email,
-                  }))
+                  setDeptForm((f) => {
+                    const previousGeneratedEmail = f.code
+                      ? `${f.code.toLowerCase()}@sjc-hall.local`
+                      : ''
+                    const shouldUpdateEmail =
+                      !editingDeptId && (!f.email || f.email === previousGeneratedEmail)
+                    const isValidCode = /^[A-Z0-9_-]{2,12}$/.test(code)
+                    return {
+                      ...f,
+                      code,
+                      email: shouldUpdateEmail
+                        ? isValidCode
+                          ? `${code.toLowerCase()}@sjc-hall.local`
+                          : ''
+                        : f.email,
+                    }
+                  })
                 }}
                 placeholder="e.g. CS"
               />
@@ -1095,6 +1182,10 @@ export default function ManagerDashboard() {
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-semibold text-[#0B1F52]">Department Name</span>
               <Input
+                name="department-name"
+                autoComplete="off"
+                readOnly={!deptFieldReady.name}
+                onFocus={() => setDeptFieldReady((ready) => ({ ...ready, name: true }))}
                 required
                 value={deptForm.name}
                 onChange={(e) => setDeptForm((f) => ({ ...f, name: e.target.value }))}
@@ -1105,7 +1196,11 @@ export default function ManagerDashboard() {
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold text-[#0B1F52]">Login Email</span>
             <Input
+              name="department-login-email"
               type="email"
+              autoComplete="off"
+              readOnly={!deptFieldReady.email}
+              onFocus={() => setDeptFieldReady((ready) => ({ ...ready, email: true }))}
               required
               value={deptForm.email}
               onChange={(e) => setDeptForm((f) => ({ ...f, email: e.target.value }))}
@@ -1117,7 +1212,11 @@ export default function ManagerDashboard() {
               {editingDeptId ? 'New Password (optional)' : 'Password (min 8 chars)'}
             </span>
             <Input
+              name="department-login-password"
               type="password"
+              autoComplete="new-password"
+              readOnly={!deptFieldReady.password}
+              onFocus={() => setDeptFieldReady((ready) => ({ ...ready, password: true }))}
               required={!editingDeptId}
               minLength={editingDeptId ? undefined : 8}
               value={deptForm.password}

@@ -98,6 +98,7 @@ test('validateBookingFacultyFields validates name, ID, email, and 10-digit phone
   assert.match(validateBookingFacultyFields({ ...valid, facultyId: '' }), /ID/i)
   assert.match(validateBookingFacultyFields({ ...valid, email: 'bad-email' }), /email/i)
   assert.match(validateBookingFacultyFields({ ...valid, phone: '12345' }), /10 digits/i)
+  assert.match(validateBookingFacultyFields({ ...valid, phone: '' }), /10 digits/i)
 })
 
 test('calendar returns only dates for the selected month', () => {

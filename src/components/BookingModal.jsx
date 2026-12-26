@@ -77,7 +77,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
   const [facultyName, setFacultyName] = useState('')
   const [facultyId, setFacultyId] = useState('')
   const [facultyEmail, setFacultyEmail] = useState('')
-  const [facultyPhone, setFacultyPhone] = useState(profile?.phone || '')
+  const [facultyPhone, setFacultyPhone] = useState('')
+  const [facultyPhoneReady, setFacultyPhoneReady] = useState(false)
   const [eventTitle, setEventTitle] = useState('')
   const [expectedAudience, setExpectedAudience] = useState('')
   const [isPriority, setIsPriority] = useState(false)
@@ -703,7 +704,11 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                         <label className="flex flex-col gap-1.5 text-sm">
                           <span className="font-semibold text-[#0B1F52]">Faculty phone number</span>
                           <Input
+                            name="booking-faculty-phone"
                             type="tel"
+                            autoComplete="off"
+                            readOnly={!facultyPhoneReady}
+                            onFocus={() => setFacultyPhoneReady(true)}
                             required
                             maxLength={10}
                             value={facultyPhone}
