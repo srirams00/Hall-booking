@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import {
   FilePdf,
   Plus,
@@ -335,7 +336,14 @@ export default function ManagerDashboard() {
               Accept, decline, or request date changes on department hall bookings.
             </p>
           </div>
-          <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#BFDBFE] bg-[#EFF5FF] p-1 sm:flex sm:w-auto sm:flex-wrap">
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto">
+            <Link to="/halls" className="w-full shrink-0 sm:w-auto">
+              <Button variant="secondary" size="sm" className="min-h-10 w-full sm:w-auto">
+                <Plus size={15} weight="bold" />
+                Book for Department
+              </Button>
+            </Link>
+            <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#BFDBFE] bg-[#EFF5FF] p-1 sm:flex sm:w-auto sm:flex-wrap">
             {[
               ['requests', `Requests (${counts.pending})`],
               ['halls', `Halls (${halls.length})`],
@@ -356,6 +364,7 @@ export default function ManagerDashboard() {
                 {label}
               </button>
             ))}
+            </div>
           </div>
         </div>
       </section>

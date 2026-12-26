@@ -28,7 +28,7 @@ import {
 import { cn } from '../lib/utils'
 import { Dialog } from './ui/dialog'
 import { Button } from './ui/button'
-import { Input, Textarea, Alert, Spinner } from './ui/primitives'
+import { Input, Textarea, Select, Alert, Spinner } from './ui/primitives'
 
 const SESSION_LABELS = {
   morning: 'Morning (until 1:00 PM)',
@@ -62,8 +62,13 @@ const getMonthRange = (monthDate) => ({
 export default function BookingModal({ hall, onClose, onBooked }) {
   const { profile } = useAuth()
   const navigate = useNavigate()
+  const isManager = profile?.role === 'manager'
+  const canBook = profile?.role === 'department' || isManager
   const today = getToday()
   const [step, setStep] = useState(1)
+  const [departments, setDepartments] = useState(() => getCached('departments:list', 5 * 60 * 1000) || [])
+  const [selectedDeptId, setSelectedDeptId] = useState('')
+  const [approveNow, setApproveNow] = useState(true)
   const [date, setDate] = useState(today)
   const [displayMonth, setDisplayMonth] = useState(() => {
     const now = new Date()
@@ -200,9 +205,28 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     }
   }, [hall, monthRange, profile?.id])
 
+  useEffect(() => {
+    if (!isManager || !supabase) return
+    if (getCached('departments:list', 5 * 60 * 1000)) return
+    let active = true
+    supabase
+      .from('departments')
+      .select('id, code, name')
+      .order('code')
+      .then(({ data }) => {
+        if (!active || !data) return
+        setDepartments(data)
+        setCached('departments:list', data)
+      })
+    return () => { active = false }
+  }, [isManager])
+
   if (!hall) return null
 
-  const departmentName = profile?.department?.name || ''
+  const selectedDept = isManager
+    ? departments.find((d) => d.id === selectedDeptId) || null
+    : profile?.department || null
+  const departmentName = selectedDept?.name || ''
   const slotsForDate = calendarSlots
     .filter((slot) => slot.event_date === date)
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
@@ -241,8 +265,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       navigate('/login')
       return
     }
-    if (profile.role !== 'department') {
-      setError('Only department accounts can submit booking requests.')
+    if (!canBook) {
+      setError('Only department or Hall Manager accounts can submit booking requests.')
       return
     }
     if (!date) {
@@ -270,8 +294,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       navigate('/login')
       return
     }
-    if (profile.role !== 'department') {
-      setError('Only department accounts can submit booking requests.')
+    if (!canBook) {
+      setError('Only department or Hall Manager accounts can submit booking requests.')
       return
     }
     if (!date || !validTimeRange) {
@@ -284,6 +308,10 @@ export default function BookingModal({ hall, onClose, onBooked }) {
         `This time overlaps an approved booking (${formatTime12h(conflict.start_time)} – ${formatTime12h(conflict.end_time)}).`
       )
       setStep(1)
+      return
+    }
+    if (isManager && !selectedDeptId) {
+      setError('Select a department to book for.')
       return
     }
     const facultyError = validateBookingFacultyFields({
@@ -323,12 +351,13 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     const audience = Number(expectedAudience)
     let inserted = null
     let insertError = null
+    const nextStatus = isManager && approveNow ? 'approved' : 'pending'
     try {
       const result = await supabase
         .from('bookings')
         .insert({
           hall_id: hall.id,
-          department_id: profile.department_id,
+          department_id: isManager ? selectedDeptId : profile.department_id,
           created_by: profile.id,
           event_date: date,
           start_time: startTime,
@@ -341,7 +370,10 @@ export default function BookingModal({ hall, onClose, onBooked }) {
           contact_phone: facultyPhone.trim(),
           is_priority: isPriority,
           priority_reason: isPriority ? priorityReason.trim() : '',
-          status: 'pending',
+          status: nextStatus,
+          ...(nextStatus === 'approved'
+            ? { decided_by: profile.id, decided_at: new Date().toISOString() }
+            : {}),
         })
         .select('booking_code')
         .single()
@@ -367,10 +399,12 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     setSubmittedBooking({
       booking_code: inserted?.booking_code || 'Submitted',
       hallName: hall.name,
+      departmentName,
       date,
       startTime,
       endTime,
       eventTitle: eventTitle.trim(),
+      status: nextStatus,
       isPriority,
       priorityReason: isPriority ? priorityReason.trim() : '',
     })
@@ -696,7 +730,23 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                         </label>
                         <label className="flex flex-col gap-1.5 text-sm">
                           <span className="font-semibold text-[#0B1F52]">Department</span>
-                          <Input value={departmentName || 'Unassigned'} readOnly disabled />
+                          {isManager ? (
+                            <Select
+                              required
+                              aria-label="Select department"
+                              value={selectedDeptId}
+                              onChange={(e) => setSelectedDeptId(e.target.value)}
+                            >
+                              <option value="">Choose a department…</option>
+                              {departments.map((d) => (
+                                <option key={d.id} value={d.id}>
+                                  {d.name} ({d.code})
+                                </option>
+                              ))}
+                            </Select>
+                          ) : (
+                            <Input value={departmentName || 'Unassigned'} readOnly disabled />
+                          )}
                         </label>
                         <label className="flex flex-col gap-1.5 text-sm">
                           <span className="font-semibold text-[#0B1F52]">Faculty email ID</span>
@@ -773,6 +823,22 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                           />
                         </label>
                       )}
+                      {isManager && (
+                        <label className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-sm text-[#0B1F52] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={approveNow}
+                            onChange={(e) => setApproveNow(e.target.checked)}
+                            className="mt-0.5 size-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-600"
+                          />
+                          <span>
+                            <span className="font-semibold">Approve immediately</span>
+                            <span className="block text-xs text-emerald-900/80">
+                              Uncheck to save this booking as Pending Review instead.
+                            </span>
+                          </span>
+                        </label>
+                      )}
                     </section>
                   </>
                 )}
@@ -815,6 +881,20 @@ export default function BookingModal({ hall, onClose, onBooked }) {
             <dt className="text-[#334E88]">Hall</dt>
             <dd className="font-semibold text-right">{hall.name}</dd>
           </div>
+          {isManager && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#334E88]">Department</dt>
+              <dd className="font-semibold text-right">{departmentName}</dd>
+            </div>
+          )}
+          {isManager && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#334E88]">Status on submit</dt>
+              <dd className={cn('font-semibold text-right', approveNow ? 'text-emerald-700' : 'text-[#B45309]')}>
+                {approveNow ? 'Approved immediately' : 'Pending review'}
+              </dd>
+            </div>
+          )}
           <div className="flex justify-between gap-3">
             <dt className="text-[#334E88]">Date &amp; time</dt>
             <dd className="font-semibold text-right tabular-nums">
@@ -863,8 +943,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     <Dialog
       open={Boolean(submittedBooking)}
       onClose={onClose}
-      title="Booking requested"
-      subtitle="Your request is waiting for review."
+      title={submittedBooking?.status === 'approved' ? 'Booking confirmed' : 'Booking requested'}
+      subtitle={submittedBooking?.status === 'approved' ? 'This booking is approved and locked on the calendar.' : 'Your request is waiting for review.'}
       maxWidth="max-w-md"
     >
       {submittedBooking && (
@@ -872,9 +952,15 @@ export default function BookingModal({ hall, onClose, onBooked }) {
           <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
             <CheckCircle size={22} weight="fill" className="mt-0.5 shrink-0 text-emerald-600" />
             <div>
-              <p className="font-semibold">Your booking request has been sent.</p>
+              <p className="font-semibold">
+                {submittedBooking.status === 'approved'
+                  ? `Booking approved for ${submittedBooking.departmentName}.`
+                  : 'Your booking request has been sent.'}
+              </p>
               <p className="mt-1 text-xs text-emerald-800">
-                Track its approval status anytime in My Bookings.
+                {isManager
+                  ? 'Manage or view this booking anytime in the Manager Console.'
+                  : 'Track its approval status anytime in My Bookings.'}
               </p>
             </div>
           </div>
@@ -902,8 +988,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
           </dl>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="secondary" onClick={onClose}>Done</Button>
-            <Button onClick={() => { onClose(); navigate('/department') }}>
-              View my bookings
+            <Button onClick={() => { onClose(); navigate(isManager ? '/manager' : '/department') }}>
+              {isManager ? 'View Manager Console' : 'View my bookings'}
             </Button>
           </div>
         </div>
