@@ -25,7 +25,7 @@ import {
   formatTime12h,
   isValidTimeRange,
 } from '../utils/bookingUtils'
-import { getCurrentMonthIST, getMonthDateRange } from '../utils/availabilityUtils'
+import { getCurrentMonthIST, getMonthDateRange, getTodayIST } from '../utils/availabilityUtils'
 import { cn } from '../lib/utils'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import { getHallImage } from '../utils/hallImages'
@@ -48,6 +48,7 @@ export default function ManagerDashboard() {
   const isDesktop = useIsDesktop()
   const [tab, setTab] = useState('requests')
   const [bookings, setBookings] = useState([])
+  const [approvedSlots, setApprovedSlots] = useState([])
   const [totalCount, setTotalCount] = useState(0)
   const [counts, setCounts] = useState(EMPTY_COUNTS)
   const [page, setPage] = useState(0)
@@ -111,8 +112,13 @@ export default function ManagerDashboard() {
       bQuery = bQuery.or(`booking_code.ilike.%${q}%,event_title.ilike.%${q}%,contact_name.ilike.%${q}%`)
     }
 
-    const [bRes, countRes, hRes, dRes] = await Promise.all([
+    const [bRes, approvedRes, countRes, hRes, dRes] = await Promise.all([
       bQuery,
+      supabase
+        .from('bookings')
+        .select('id, booking_code, hall_id, event_date, start_time, end_time, status')
+        .eq('status', 'approved')
+        .gte('event_date', getTodayIST()),
       supabase.rpc('get_booking_counts'),
       supabase.from('halls').select('id, name, capacity, has_ac, description, did_you_know, amenities, image_key, is_active').order('name'),
       supabase
@@ -125,6 +131,7 @@ export default function ManagerDashboard() {
       setBookings(bRes.data || [])
       setTotalCount(bRes.count || 0)
     }
+    if (!approvedRes.error) setApprovedSlots(approvedRes.data || [])
     if (!countRes.error && countRes.data) {
       setCounts({ ...EMPTY_COUNTS, ...countRes.data })
     }
@@ -211,7 +218,7 @@ export default function ManagerDashboard() {
             start_time: rescheduleForm.start,
             end_time: rescheduleForm.end,
           },
-          bookings
+          approvedSlots
         )
       : null
 
@@ -454,7 +461,7 @@ export default function ManagerDashboard() {
                   {/* Mobile card layout */}
                   <div className="divide-y divide-[#BFDBFE]">
                     {filteredBookings.map((b) => {
-                      const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
+                      const conflict = b.status === 'pending' ? findConflictingSlot(b, approvedSlots) : null
                       return (
                         <div key={b.id} className="flex flex-col gap-3 p-4">
                           <div className="flex items-start justify-between gap-2">
@@ -547,7 +554,7 @@ export default function ManagerDashboard() {
                       </thead>
                       <tbody className="divide-y divide-[#EFF5FF]">
                         {filteredBookings.map((b) => {
-                          const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
+                          const conflict = b.status === 'pending' ? findConflictingSlot(b, approvedSlots) : null
                           return (
                             <tr key={b.id} className="hover:bg-[#F5F9FF]">
                               <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>

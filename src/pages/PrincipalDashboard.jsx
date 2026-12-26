@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import {
   FilePdf,
   ClockCounterClockwise,
@@ -23,7 +23,7 @@ import {
   formatTime12h,
   isValidTimeRange,
 } from '../utils/bookingUtils'
-import { getCurrentMonthIST, getMonthDateRange } from '../utils/availabilityUtils'
+import { getCurrentMonthIST, getMonthDateRange, getTodayIST } from '../utils/availabilityUtils'
 
 const PAGE_SIZE = 25
 const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
@@ -31,6 +31,8 @@ const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declin
 export default function PrincipalDashboard() {
   const isDesktop = useIsDesktop()
   const [bookings, setBookings] = useState([])
+  const [approvedSlots, setApprovedSlots] = useState([])
+  const [hallUtilization, setHallUtilization] = useState([])
   const [totalCount, setTotalCount] = useState(0)
   const [stats, setStats] = useState(EMPTY_COUNTS)
   const [page, setPage] = useState(0)
@@ -67,8 +69,14 @@ export default function PrincipalDashboard() {
     }
     bQuery = bQuery.order('event_date', { ascending: false })
 
-    const [bRes, countRes, hRes] = await Promise.all([
+    const [bRes, approvedRes, utilRes, countRes, hRes] = await Promise.all([
       bQuery,
+      supabase
+        .from('bookings')
+        .select('id, booking_code, hall_id, event_date, start_time, end_time, status')
+        .eq('status', 'approved')
+        .gte('event_date', getTodayIST()),
+      supabase.rpc('get_hall_utilization'),
       supabase.rpc('get_booking_counts'),
       supabase.from('halls').select('id, name').order('name'),
     ])
@@ -76,6 +84,10 @@ export default function PrincipalDashboard() {
     else {
       setBookings(bRes.data || [])
       setTotalCount(bRes.count || 0)
+    }
+    if (!approvedRes.error) setApprovedSlots(approvedRes.data || [])
+    if (!utilRes.error && utilRes.data) {
+      setHallUtilization(utilRes.data.map((r) => [r.hall_name, Number(r.booking_count)]))
     }
     if (!countRes.error && countRes.data) {
       setStats({ ...EMPTY_COUNTS, ...countRes.data })
@@ -158,7 +170,7 @@ export default function PrincipalDashboard() {
             start_time: rescheduleForm.start,
             end_time: rescheduleForm.end,
           },
-          bookings
+          approvedSlots
         )
       : null
 
@@ -171,16 +183,6 @@ export default function PrincipalDashboard() {
     const ok = await handleDecision(rescheduleTarget.id, 'reschedule', rescheduleForm)
     if (ok) setRescheduleTarget(null)
   }
-
-  const hallUtilization = useMemo(() => {
-    const map = {}
-    bookings.forEach((b) => {
-      if (b.status !== 'approved') return
-      const name = b.hall?.name || 'Unknown'
-      map[name] = (map[name] || 0) + 1
-    })
-    return Object.entries(map).sort((a, b) => b[1] - a[1])
-  }, [bookings])
 
   const filtered = bookings
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
@@ -316,7 +318,7 @@ export default function PrincipalDashboard() {
                     {/* Mobile card layout */}
                     <div className="divide-y divide-[#BFDBFE]">
                       {filtered.map((b) => {
-                        const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
+                        const conflict = b.status === 'pending' ? findConflictingSlot(b, approvedSlots) : null
                         return (
                           <div key={b.id} className="flex flex-col gap-3 p-4">
                             <div className="flex items-start justify-between gap-2">
@@ -404,7 +406,7 @@ export default function PrincipalDashboard() {
                         </thead>
                         <tbody className="divide-y divide-[#EFF5FF]">
                           {filtered.map((b) => {
-                            const conflict = b.status === 'pending' ? findConflictingSlot(b, bookings) : null
+                            const conflict = b.status === 'pending' ? findConflictingSlot(b, approvedSlots) : null
                             return (
                               <tr key={b.id} className="hover:bg-[#F5F9FF]">
                                 <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>

@@ -394,20 +394,31 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     if (insertError) {
       setConfirmOpen(false)
       if (insertError.code === '23505' && /idempotency/i.test(insertError.message || '')) {
-        invalidateCache(`calendar:${hall.id}:`)
-        setSubmittedBooking({
-          booking_code: 'Already submitted',
-          hallName: hall.name,
-          departmentName,
-          date,
-          startTime,
-          endTime,
-          eventTitle: eventTitle.trim(),
-          status: nextStatus,
-          isPriority,
-          priorityReason: isPriority ? priorityReason.trim() : '',
-        })
-        onBooked?.()
+        const { data: existing, error: fetchExistingErr } = await supabase
+          .from('bookings')
+          .select('booking_code, event_date, start_time, end_time, event_title, status, is_priority, priority_reason, hall:halls(name), department:departments(name)')
+          .eq('idempotency_key', idempotencyKey)
+          .eq('created_by', profile.id)
+          .maybeSingle()
+
+        if (!fetchExistingErr && existing) {
+          invalidateCache(`calendar:${hall.id}:`)
+          setSubmittedBooking({
+            booking_code: existing.booking_code,
+            hallName: existing.hall?.name || hall.name,
+            departmentName: existing.department?.name || departmentName,
+            date: existing.event_date,
+            startTime: String(existing.start_time).slice(0, 5),
+            endTime: String(existing.end_time).slice(0, 5),
+            eventTitle: existing.event_title,
+            status: existing.status,
+            isPriority: existing.is_priority,
+            priorityReason: existing.priority_reason || '',
+          })
+          onBooked?.()
+          return
+        }
+        setError('This request was already submitted. Check your dashboard to view its booking code and current status.')
         return
       }
       setError(insertError.message)

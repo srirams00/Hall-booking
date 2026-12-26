@@ -125,6 +125,7 @@ export async function fetchAllBookingsForPeriod(supabaseClient, { from, to, page
       .lte('event_date', to)
       .order('event_date', { ascending: true })
       .order('start_time', { ascending: true })
+      .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1)
     if (error) throw error
     const batch = data || []
