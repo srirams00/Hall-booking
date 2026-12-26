@@ -54,6 +54,9 @@ export default function Login() {
           <img
             src={collegeBanner}
             alt="St. Joseph's College (Autonomous), Tiruchirappalli"
+            width={450}
+            height={205}
+            decoding="async"
             className="h-auto w-full max-w-[230px] object-contain sm:max-w-[270px] lg:max-w-[300px]"
           />
         </div>

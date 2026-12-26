@@ -39,6 +39,9 @@ export default function Navbar() {
           <img
             src={logo}
             alt="St. Joseph's College"
+            width={143}
+            height={179}
+            decoding="async"
             className="h-11 w-auto shrink-0 object-contain sm:h-12 lg:h-14"
           />
           <div className="min-w-0 text-left leading-tight sm:text-center">

@@ -1,7 +1,7 @@
-import lawleyImg from '../assets/halls/lawley.JPG'
-import jubileeImg from '../assets/halls/jubilee.JPG'
-import toulouseImg from '../assets/halls/toulouse.jpg'
-import sailImg from '../assets/halls/sail.jpg'
+import lawleyImg from '../assets/halls/lawley.webp'
+import jubileeImg from '../assets/halls/jubilee.webp'
+import toulouseImg from '../assets/halls/toulouse.webp'
+import sailImg from '../assets/halls/sail.webp'
 
 const LANDMARKS = [
   {
@@ -84,7 +84,10 @@ export default function About() {
                   <img
                     src={item.image}
                     alt={item.alt}
+                    width={900}
+                    height={563}
                     loading="lazy"
+                    decoding="async"
                     className="aspect-[16/10] w-full rounded-2xl border border-[#BFDBFE] object-cover shadow-xs"
                   />
                 </div>

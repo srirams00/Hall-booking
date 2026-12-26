@@ -8,6 +8,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
+import { invalidateCache } from '../lib/cache'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
 import { Button } from '../components/ui/button'
@@ -107,6 +108,7 @@ export default function PrincipalDashboard() {
           ? 'Booking declined.'
           : 'Date change request sent to department for confirmation.'
     )
+    invalidateCache('calendar:')
     await loadAll()
     return true
   }

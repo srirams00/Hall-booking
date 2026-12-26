@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 import { supabase, isSupabaseConfigured, LOGIN_EMAIL_DOMAIN } from '../lib/supabase'
 import { clearCache } from '../lib/cache'
 import { resolveLoginEmail } from '../utils/bookingUtils'
@@ -29,27 +29,37 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(() => (isSupabaseConfigured ? readCachedProfile() : null))
   const [loading, setLoading] = useState(() => isSupabaseConfigured && !readCachedProfile())
+  const profileReqRef = useRef({ userId: null, promise: null })
 
   const loadProfile = useCallback(async (userId) => {
     if (!supabase || !userId) {
+      profileReqRef.current = { userId: null, promise: null }
       setProfile(null)
       return null
     }
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id, role, display_name, department_id, email, phone, department:departments(id, code, name)')
-      .eq('id', userId)
-      .single()
+    if (profileReqRef.current.userId === userId && profileReqRef.current.promise) {
+      return profileReqRef.current.promise
+    }
+    const promise = (async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, role, display_name, department_id, email, phone, department:departments(id, code, name)')
+        .eq('id', userId)
+        .single()
 
-    if (error) {
-      console.error('Failed to load profile:', error.message)
-      setProfile(null)
-      writeCachedProfile(null)
-      return null
-    }
-    setProfile(data)
-    writeCachedProfile(data)
-    return data
+      if (error) {
+        console.error('Failed to load profile:', error.message)
+        profileReqRef.current = { userId: null, promise: null }
+        setProfile(null)
+        writeCachedProfile(null)
+        return null
+      }
+      setProfile(data)
+      writeCachedProfile(data)
+      return data
+    })()
+    profileReqRef.current = { userId, promise }
+    return promise
   }, [])
 
   useEffect(() => {
@@ -71,6 +81,7 @@ export function AuthProvider({ children }) {
       if (nextSession?.user) {
         await loadProfile(nextSession.user.id)
       } else {
+        profileReqRef.current = { userId: null, promise: null }
         setProfile(null)
       }
       setLoading(false)
@@ -103,6 +114,7 @@ export function AuthProvider({ children }) {
 
   const signOut = async () => {
     if (supabase) await supabase.auth.signOut()
+    profileReqRef.current = { userId: null, promise: null }
     setSession(null)
     setProfile(null)
     writeCachedProfile(null)

@@ -1,12 +1,12 @@
-import jubilee from '../assets/halls/jubilee.JPG'
-import comAV from '../assets/halls/comAV.JPG'
-import lawley from '../assets/halls/lawley.JPG'
-import boardRoom from '../assets/halls/Board-Room.JPG'
-import sail from '../assets/halls/sail.jpg'
-import toulouse from '../assets/halls/toulouse.jpg'
-import marian from '../assets/halls/marian-hall.jpg'
-import mca from '../assets/halls/MCA.jpg'
-import tvAv from '../assets/halls/TV-AV.jpg'
+import jubilee from '../assets/halls/jubilee.webp'
+import comAV from '../assets/halls/comAV.webp'
+import lawley from '../assets/halls/lawley.webp'
+import boardRoom from '../assets/halls/Board-Room.webp'
+import sail from '../assets/halls/sail.webp'
+import toulouse from '../assets/halls/toulouse.webp'
+import marian from '../assets/halls/marian-hall.webp'
+import mca from '../assets/halls/MCA.webp'
+import tvAv from '../assets/halls/TV-AV.webp'
 
 const HALL_IMAGE_MAP = {
   jubilee,

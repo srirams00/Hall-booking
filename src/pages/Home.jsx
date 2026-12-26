@@ -6,9 +6,9 @@ import {
 } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/button'
-import jubileeImg from '../assets/halls/jubilee.JPG'
-import sailImg from '../assets/halls/sail.jpg'
-import boardRoomImg from '../assets/halls/Board-Room.JPG'
+import jubileeImg from '../assets/halls/jubilee.webp'
+import sailImg from '../assets/halls/sail.webp'
+import boardRoomImg from '../assets/halls/Board-Room.webp'
 
 const FEATURED = [
   { name: 'Jubilee Building', capacity: '500 guests', tag: 'AC Auditorium', img: jubileeImg },
@@ -92,6 +92,8 @@ export default function Home() {
               <img
                 src={jubileeImg}
                 alt="Jubilee Building auditorium at St. Joseph's College"
+                width={900}
+                height={600}
                 fetchPriority="high"
                 decoding="async"
                 className="relative aspect-[4/3] max-h-[min(65vh,720px)] w-full rounded-3xl border-2 border-[#BFDBFE] object-cover shadow-xl"
@@ -129,7 +131,10 @@ export default function Home() {
                   <img
                     src={hall.img}
                     alt={hall.name}
+                    width={900}
+                    height={563}
                     loading="lazy"
+                    decoding="async"
                     className="aspect-[16/10] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                   />
                 </div>

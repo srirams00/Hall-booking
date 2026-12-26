@@ -405,6 +405,9 @@ export default function BookingModal({ hall, onClose, onBooked }) {
             <img
               src={getHallImage(hall.image_key)}
               alt={`${hall.name} hall`}
+              width={900}
+              height={563}
+              decoding="async"
               className="aspect-[16/10] w-full rounded-2xl border border-[#BFDBFE] object-cover"
             />
             <section className="flex flex-col gap-3">

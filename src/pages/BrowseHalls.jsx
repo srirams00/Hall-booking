@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Users, Snowflake, MagnifyingGlass, CalendarPlus } from '@phosphor-icons/react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
@@ -6,7 +6,8 @@ import { getCached, setCached } from '../lib/cache'
 import { getHallImage } from '../utils/hallImages'
 import { Button } from '../components/ui/button'
 import { Card, Badge, Input, Select, Alert, Skeleton } from '../components/ui/primitives'
-import BookingModal from '../components/BookingModal'
+
+const BookingModal = lazy(() => import('../components/BookingModal'))
 
 export default function BrowseHalls() {
   const [searchParams] = useSearchParams()
@@ -146,6 +147,8 @@ export default function BrowseHalls() {
                   <img
                     src={getHallImage(hall.image_key)}
                     alt={hall.name}
+                    width={900}
+                    height={563}
                     loading={index < 3 ? 'eager' : 'lazy'}
                     decoding="async"
                     className="aspect-[16/10] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
@@ -192,11 +195,13 @@ export default function BrowseHalls() {
       </section>
 
       {selectedHall && (
-        <BookingModal
-          hall={selectedHall}
-          onClose={() => setSelectedHall(null)}
-          onBooked={() => setToast('Booking request submitted! Track its status in My Bookings.')}
-        />
+        <Suspense fallback={null}>
+          <BookingModal
+            hall={selectedHall}
+            onClose={() => setSelectedHall(null)}
+            onBooked={() => setToast('Booking request submitted! Track its status in My Bookings.')}
+          />
+        </Suspense>
       )}
     </div>
   )

@@ -91,7 +91,7 @@ export default function ManagerDashboard() {
         .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)')
         .order('created_at', { ascending: false })
         .limit(200),
-      supabase.from('halls').select('*').order('name'),
+      supabase.from('halls').select('id, name, capacity, has_ac, description, did_you_know, amenities, image_key, is_active').order('name'),
       supabase
         .from('departments')
         .select('*, profiles(id, email, role)')
@@ -616,7 +616,10 @@ export default function ManagerDashboard() {
                   <img
                     src={getHallImage(h.image_key)}
                     alt={h.name}
+                    width={900}
+                    height={563}
                     loading="lazy"
+                    decoding="async"
                     className="aspect-[16/10] w-full rounded-lg bg-[#EFF5FF] object-cover"
                   />
                   <div className="flex items-start justify-between gap-2">
