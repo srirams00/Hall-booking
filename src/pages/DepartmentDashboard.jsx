@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, ClockCounterClockwise, PencilSimple, XCircle } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
@@ -9,6 +9,16 @@ import { Button } from '../components/ui/button'
 import { Card, Alert, Input, Textarea, TableSkeleton, Spinner } from '../components/ui/primitives'
 import { Dialog } from '../components/ui/dialog'
 import { formatDate, formatTime12h, isValidTimeRange, rangesOverlap } from '../utils/bookingUtils'
+import { cn } from '../lib/utils'
+
+const DEPT_STATUS_FILTERS = [
+  ['all', 'All'],
+  ['approved', 'Approved'],
+  ['pending', 'Pending'],
+  ['rescheduled', 'Action Needed'],
+  ['declined', 'Declined'],
+  ['cancelled', 'Cancelled'],
+]
 
 export default function DepartmentDashboard() {
   const { profile } = useAuth()
@@ -17,6 +27,8 @@ export default function DepartmentDashboard() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [selectedBooking, setSelectedBooking] = useState(null)
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [search, setSearch] = useState('')
 
   const [editTarget, setEditTarget] = useState(null)
   const [editForm, setEditForm] = useState({ date: '', start: '', end: '', title: '', audience: '', note: '' })
@@ -127,6 +139,20 @@ export default function DepartmentDashboard() {
     declined: bookings.filter((b) => b.status === 'declined').length,
   }
 
+  const filteredBookings = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return bookings.filter((b) => {
+      if (statusFilter !== 'all' && b.status !== statusFilter) return false
+      if (!q) return true
+      return (
+        String(b.booking_code || '').toLowerCase().includes(q) ||
+        String(b.hall?.name || '').toLowerCase().includes(q) ||
+        String(b.event_title || '').toLowerCase().includes(q) ||
+        String(b.contact_name || '').toLowerCase().includes(q)
+      )
+    })
+  }, [bookings, statusFilter, search])
+
   return (
     <div>
       {/* Page Header Band */}
@@ -158,19 +184,33 @@ export default function DepartmentDashboard() {
       <section className="w-full border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
         <div className="fluid-container grid grid-cols-2 gap-3 py-4 sm:grid-cols-3 lg:grid-cols-5">
           {[
-            { label: 'Total Requests', value: counts.total },
-            { label: 'Pending Review', value: counts.pending },
-            { label: 'Action Needed', value: counts.rescheduled },
-            { label: 'Approved', value: counts.approved },
-            { label: 'Declined', value: counts.declined },
-          ].map((c) => (
-            <div key={c.label} className="rounded-xl border border-white bg-white/95 px-4 py-3 last:col-span-2 lg:last:col-span-1">
-              <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
-              <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
-                {c.value}
-              </p>
-            </div>
-          ))}
+            { key: 'all', label: 'Total Requests', value: counts.total },
+            { key: 'pending', label: 'Pending Review', value: counts.pending },
+            { key: 'rescheduled', label: 'Action Needed', value: counts.rescheduled },
+            { key: 'approved', label: 'Approved', value: counts.approved },
+            { key: 'declined', label: 'Declined', value: counts.declined },
+          ].map((c) => {
+            const active = statusFilter === c.key
+            return (
+              <button
+                key={c.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatusFilter(c.key)}
+                className={cn(
+                  'cursor-pointer rounded-xl border px-4 py-3 text-left transition last:col-span-2 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA] lg:last:col-span-1',
+                  active
+                    ? 'border-[#1A5BFA] bg-white ring-2 ring-[#1A5BFA]/25'
+                    : 'border-white bg-white/95 hover:border-[#1A5BFA]/50'
+                )}
+              >
+                <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
+                <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
+                  {c.value}
+                </p>
+              </button>
+            )
+          })}
         </div>
       </section>
 
@@ -185,6 +225,36 @@ export default function DepartmentDashboard() {
         {error && <Alert tone="error">{error}</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
 
+        {!loading && bookings.length > 0 && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-2">
+              {DEPT_STATUS_FILTERS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={statusFilter === key}
+                  onClick={() => setStatusFilter(key)}
+                  className={cn(
+                    'min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition',
+                    statusFilter === key
+                      ? 'bg-[#1A5BFA] text-white'
+                      : 'bg-white text-[#0B1F52] ring-1 ring-[#BFDBFE] hover:bg-[#EFF5FF]'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <Input
+              aria-label="Search department bookings"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search code, hall, event..."
+              className="w-full sm:max-w-xs"
+            />
+          </div>
+        )}
+
         <Card className="overflow-hidden">
           {loading ? (
             <TableSkeleton rows={4} />
@@ -195,11 +265,26 @@ export default function DepartmentDashboard() {
                 <Button size="sm">Browse halls to submit your first request</Button>
               </Link>
             </div>
+          ) : filteredBookings.length === 0 ? (
+            <div className="p-8 text-center sm:p-12">
+              <p className="text-sm font-semibold text-[#0B1F52]">No bookings match this filter.</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                onClick={() => {
+                  setStatusFilter('all')
+                  setSearch('')
+                }}
+              >
+                Show all bookings
+              </Button>
+            </div>
           ) : (
             <>
               {/* Mobile card layout */}
               <div className="divide-y divide-[#BFDBFE] md:hidden">
-                {bookings.map((b) => (
+                {filteredBookings.map((b) => (
                   <div key={b.id} className="flex flex-col gap-3 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -256,7 +341,7 @@ export default function DepartmentDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EFF5FF]">
-                    {bookings.map((b) => (
+                    {filteredBookings.map((b) => (
                       <tr key={b.id} className="hover:bg-[#F5F9FF]">
                         <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>
                         <td className="px-4 py-3 font-semibold text-[#0B1F52]">{b.hall?.name}</td>

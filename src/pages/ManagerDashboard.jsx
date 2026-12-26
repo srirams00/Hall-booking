@@ -362,18 +362,35 @@ export default function ManagerDashboard() {
       <section className="w-full border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
         <div className="fluid-container grid grid-cols-2 gap-3 py-4 sm:grid-cols-4">
           {[
-            { label: 'Pending Review', value: counts.pending },
-            { label: 'Awaiting Dept Reply', value: counts.rescheduled },
-            { label: 'Approved', value: counts.approved },
-            { label: 'Declined', value: counts.declined },
-          ].map((c) => (
-            <div key={c.label} className="rounded-xl border border-white bg-white/95 px-4 py-3">
-              <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
-              <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
-                {c.value}
-              </p>
-            </div>
-          ))}
+            { key: 'pending', label: 'Pending Review', value: counts.pending },
+            { key: 'rescheduled', label: 'Awaiting Dept Reply', value: counts.rescheduled },
+            { key: 'approved', label: 'Approved', value: counts.approved },
+            { key: 'declined', label: 'Declined', value: counts.declined },
+          ].map((c) => {
+            const active = tab === 'requests' && statusFilter === c.key
+            return (
+              <button
+                key={c.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setTab('requests')
+                  setStatusFilter(c.key)
+                }}
+                className={cn(
+                  'cursor-pointer rounded-xl border px-4 py-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA]',
+                  active
+                    ? 'border-[#1A5BFA] bg-white ring-2 ring-[#1A5BFA]/25'
+                    : 'border-white bg-white/95 hover:border-[#1A5BFA]/50'
+                )}
+              >
+                <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
+                <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
+                  {c.value}
+                </p>
+              </button>
+            )
+          })}
         </div>
       </section>
 
