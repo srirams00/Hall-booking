@@ -141,6 +141,9 @@ export default function PrincipalDashboard() {
           ? 'Booking declined.'
           : 'Date change request sent to department for confirmation.'
     )
+    supabase.functions
+      .invoke('send-booking-email', { body: { bookingId, kind: 'status_update' } })
+      .catch(() => {})
     invalidateCache('calendar:')
     await loadAll()
     return true

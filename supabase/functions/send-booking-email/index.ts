@@ -78,12 +78,16 @@ Deno.serve(async (req: Request) => {
   }
 
   const bookingId = String(payload.bookingId || "").trim();
+  const kind = String(payload.kind || "submitted").trim();
   if (!bookingId) return json({ error: "bookingId is required." }, 400);
+  if (kind !== "submitted" && kind !== "status_update") {
+    return json({ error: "Invalid email kind." }, 400);
+  }
 
   const { data: booking, error: fetchErr } = await adminClient
     .from("bookings")
     .select(
-      "id, booking_code, created_by, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, hall:halls(name), department:departments(name)"
+      "id, booking_code, created_by, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, hall:halls(name), department:departments(name)"
     )
     .eq("id", bookingId)
     .single();
@@ -92,13 +96,13 @@ Deno.serve(async (req: Request) => {
 
   const { data: callerProfile } = await adminClient
     .from("profiles")
-    .select("role")
+    .select("role, full_name")
     .eq("id", userData.user.id)
     .maybeSingle();
 
   const isOwner = booking.created_by === userData.user.id;
   const isAdmin = callerProfile?.role === "manager" || callerProfile?.role === "principal";
-  if (!isOwner && !isAdmin) {
+  if (kind === "status_update" ? !isAdmin : !isOwner && !isAdmin) {
     return json({ error: "Forbidden." }, 403);
   }
 
@@ -120,23 +124,101 @@ Deno.serve(async (req: Request) => {
   const startTime = formatTime12h(booking.start_time);
   const endTime = formatTime12h(booking.end_time);
 
-  const subject = `Booking Request Submitted: ${booking.event_title} (${booking.booking_code})`;
-  const text = [
-    `Your hall booking request from the Department of ${departmentName} has been sent to the Principal for review.`,
-    "",
-    `Booking ID: ${booking.booking_code}`,
-    `Venue / Hall: ${hallName}`,
-    `Event: ${booking.event_title}`,
-    `Date: ${eventDate}`,
-    `Time: ${startTime} - ${endTime}`,
-    `Expected audience: ${booking.expected_audience} guests`,
-    `Faculty coordinator: ${booking.contact_name} (${booking.faculty_id})`,
-    `Faculty phone: ${booking.contact_phone}`,
-    "",
-    `View My Bookings: ${portalUrl}`,
-  ].join("\n");
+  let subject: string;
+  let text: string;
+  let html: string;
 
-  const html = `<!doctype html>
+  if (kind === "status_update") {
+    const statusLabels: Record<string, string> = {
+      approved: "Approved",
+      declined: "Declined",
+      rescheduled: "Date Change Requested",
+      pending: "Pending Review",
+      cancelled: "Cancelled",
+    };
+    const statusLabel = statusLabels[booking.status] || String(booking.status || "Updated");
+    const reviewerName =
+      callerProfile?.full_name?.trim() ||
+      (callerProfile?.role === "principal" ? "Principal" : "Hall Manager");
+    const managerNote = String(booking.manager_note || "").trim();
+
+    subject = `Booking ${statusLabel}: ${booking.event_title} (${booking.booking_code})`;
+    text = [
+      `Your hall booking request (${booking.booking_code}) for the Department of ${departmentName} has been updated to ${statusLabel}.`,
+      managerNote ? `Note from reviewer: ${managerNote}` : "",
+      "",
+      `Booking ID: ${booking.booking_code}`,
+      `Venue / Hall: ${hallName}`,
+      `Event: ${booking.event_title}`,
+      `Date: ${eventDate}`,
+      `Time: ${startTime} - ${endTime}`,
+      `Updated by: ${reviewerName}`,
+      "",
+      `Open my bookings: ${portalUrl}`,
+    ]
+      .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))
+      .join("\n");
+
+    const noteBlock = managerNote
+      ? `<tr><td style="padding:6px 28px 18px 28px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#FFFBEB;border:1px solid #FCD34D;border-radius:8px;"><tr><td style="padding:12px 14px;font-size:13px;line-height:1.55;color:#78350F;"><strong style="color:#92400E;">Note from reviewer:</strong> ${escapeHtml(managerNote)}</td></tr></table></td></tr>`
+      : "";
+
+    html = `<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background-color:#F4F7FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0B1F52;">
+<div style="display:none;font-size:1px;color:#F4F7FB;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">Your request for ${escapeHtml(hallName)} on ${escapeHtml(eventDate)} has been updated to ${escapeHtml(statusLabel)}.</div>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F4F7FB;padding:28px 12px;">
+<tr><td align="center">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;background-color:#FFFFFF;border:1px solid #BFDBFE;border-radius:12px;overflow:hidden;">
+<tr><td style="background-color:#1A5BFA;padding:22px 28px;color:#FFFFFF;">
+<p style="margin:0;font-size:18px;font-weight:700;line-height:1.25;color:#FFFFFF;">St. Joseph&#8217;s College (Autonomous)</p>
+<p style="margin:4px 0 0 0;font-size:13px;line-height:1.4;color:#FFFFFF;">Hall Management System &middot; Tiruchirappalli</p>
+</td></tr>
+<tr><td style="padding:30px 28px 16px 28px;">
+<p style="margin:0 0 12px 0;"><span style="display:inline-block;background-color:#EFF5FF;border:1px solid #93C5FD;color:#0B1F52;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;">${escapeHtml(statusLabel)}</span></p>
+<h1 style="margin:0;font-size:21px;line-height:1.3;font-weight:700;color:#0B1F52;">${escapeHtml(booking.event_title)}</h1>
+<p style="margin:10px 0 0 0;font-size:14px;line-height:1.6;color:#334E88;">Your hall booking request (<strong>${escapeHtml(booking.booking_code)}</strong>) for the Department of ${escapeHtml(departmentName)} has been updated to <strong>${escapeHtml(statusLabel)}</strong>.</p>
+</td></tr>
+${noteBlock}
+<tr><td style="padding:0 28px 10px 28px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F5F9FF;border:1px solid #BFDBFE;border-radius:8px;">
+<tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;width:40%;">Booking ID</td><td style="padding:10px 14px;font-size:13px;font-weight:700;color:#1A5BFA;border-bottom:1px solid #DBEAFE;text-align:right;font-family:ui-monospace,Consolas,monospace;">${escapeHtml(booking.booking_code)}</td></tr>
+<tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;">Venue / Hall</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;border-bottom:1px solid #DBEAFE;text-align:right;">${escapeHtml(hallName)}</td></tr>
+<tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;">Date</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;border-bottom:1px solid #DBEAFE;text-align:right;">${escapeHtml(eventDate)}</td></tr>
+<tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;">Time</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;border-bottom:1px solid #DBEAFE;text-align:right;">${escapeHtml(startTime)} &#8211; ${escapeHtml(endTime)}</td></tr>
+<tr><td style="padding:10px 14px;font-size:13px;color:#334E88;">Updated by</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;text-align:right;">${escapeHtml(reviewerName)}</td></tr>
+</table>
+</td></tr>
+<tr><td align="center" style="padding:22px 28px 30px 28px;">
+<a href="${escapeHtml(portalUrl)}" style="display:inline-block;background-color:#1A5BFA;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">Open my bookings</a>
+</td></tr>
+<tr><td style="background-color:#EFF5FF;border-top:1px solid #BFDBFE;padding:18px 28px;font-size:12px;line-height:1.55;color:#334E88;">
+<p style="margin:0;">This is a transactional notification from the St. Joseph&#8217;s College Hall Management System regarding booking <strong>${escapeHtml(booking.booking_code)}</strong>.</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+  } else {
+    subject = `Booking Request Submitted: ${booking.event_title} (${booking.booking_code})`;
+    text = [
+      `Your hall booking request from the Department of ${departmentName} has been sent to the Principal for review.`,
+      "",
+      `Booking ID: ${booking.booking_code}`,
+      `Venue / Hall: ${hallName}`,
+      `Event: ${booking.event_title}`,
+      `Date: ${eventDate}`,
+      `Time: ${startTime} - ${endTime}`,
+      `Expected audience: ${booking.expected_audience} guests`,
+      `Faculty coordinator: ${booking.contact_name} (${booking.faculty_id})`,
+      `Faculty phone: ${booking.contact_phone}`,
+      "",
+      `View My Bookings: ${portalUrl}`,
+    ].join("\n");
+
+    html = `<!doctype html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background-color:#F4F7FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0B1F52;">
@@ -176,6 +258,7 @@ Deno.serve(async (req: Request) => {
 </table>
 </body>
 </html>`;
+  }
 
   const resendRes = await fetch("https://api.resend.com/emails", {
     method: "POST",
