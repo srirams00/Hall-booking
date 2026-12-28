@@ -7,7 +7,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const DEFAULT_RECIPIENTS = ["silvest43n85@gmail.com"];
+const DEFAULT_REPLY_TO = "silvest43n85@gmail.com";
 const DEFAULT_FROM = "SJC Hall Booking <onboarding@resend.dev>";
 
 function json(body: unknown, status = 200) {
@@ -102,13 +102,17 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Forbidden." }, 403);
   }
 
-  const recipientsRaw = Deno.env.get("BOOKING_ALERT_EMAILS")?.trim();
-  const recipients = recipientsRaw
-    ? recipientsRaw.split(",").map((e) => e.trim()).filter(Boolean)
-    : DEFAULT_RECIPIENTS;
+  const facultyEmail = String(booking.contact_email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(facultyEmail)) {
+    return json({ error: "Booking has no valid faculty email address." }, 400);
+  }
+
+  // Resend requires a verified custom domain in EMAIL_FROM to send as a non-resend.dev sender.
+  // Gmail addresses cannot be used as From in Resend, so Reply-To routes responses to your inbox.
   const from = Deno.env.get("EMAIL_FROM")?.trim() || DEFAULT_FROM;
+  const replyTo = Deno.env.get("REPLY_TO_EMAIL")?.trim() || DEFAULT_REPLY_TO;
   const origin = req.headers.get("origin")?.trim();
-  const portalUrl = Deno.env.get("PORTAL_URL")?.trim() || (origin ? `${origin}/login` : "#");
+  const portalUrl = Deno.env.get("PORTAL_URL")?.trim() || (origin ? `${origin}/department` : "#");
 
   const departmentName = (booking.department as { name?: string } | null)?.name || "Department";
   const hallName = (booking.hall as { name?: string } | null)?.name || "Campus Hall";
@@ -116,9 +120,9 @@ Deno.serve(async (req: Request) => {
   const startTime = formatTime12h(booking.start_time);
   const endTime = formatTime12h(booking.end_time);
 
-  const subject = `New Hall Booking Request: ${departmentName} (${booking.booking_code})`;
+  const subject = `Booking Request Submitted: ${booking.event_title} (${booking.booking_code})`;
   const text = [
-    `A hall booking request has been submitted by the Department of ${departmentName}.`,
+    `Your hall booking request from the Department of ${departmentName} has been sent to the Principal for review.`,
     "",
     `Booking ID: ${booking.booking_code}`,
     `Venue / Hall: ${hallName}`,
@@ -127,17 +131,16 @@ Deno.serve(async (req: Request) => {
     `Time: ${startTime} - ${endTime}`,
     `Expected audience: ${booking.expected_audience} guests`,
     `Faculty coordinator: ${booking.contact_name} (${booking.faculty_id})`,
-    `Faculty email: ${booking.contact_email}`,
     `Faculty phone: ${booking.contact_phone}`,
     "",
-    `Admin Login Portal: ${portalUrl}`,
+    `View My Bookings: ${portalUrl}`,
   ].join("\n");
 
   const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background-color:#F4F7FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0B1F52;">
-<div style="display:none;font-size:1px;color:#F4F7FB;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">A hall booking request has been submitted by the Department of ${escapeHtml(departmentName)} (${escapeHtml(booking.booking_code)}).</div>
+<div style="display:none;font-size:1px;color:#F4F7FB;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">Your hall booking request from the Department of ${escapeHtml(departmentName)} has been sent to the Principal for review.</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F4F7FB;padding:28px 12px;">
 <tr><td align="center">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;background-color:#FFFFFF;border:1px solid #BFDBFE;border-radius:12px;overflow:hidden;">
@@ -146,8 +149,8 @@ Deno.serve(async (req: Request) => {
 <p style="margin:4px 0 0 0;font-size:13px;line-height:1.4;color:#FFFFFF;">Hall Management System &middot; Tiruchirappalli</p>
 </td></tr>
 <tr><td style="padding:30px 28px 18px 28px;">
-<h1 style="margin:0;font-size:20px;line-height:1.3;font-weight:700;color:#0B1F52;">New Hall Booking Request</h1>
-<p style="margin:12px 0 0 0;font-size:15px;line-height:1.6;color:#334E88;">A hall booking request has been submitted by the <strong style="color:#0B1F52;">Department of ${escapeHtml(departmentName)}</strong>.</p>
+<h1 style="margin:0;font-size:20px;line-height:1.3;font-weight:700;color:#0B1F52;">Booking Request Submitted</h1>
+<p style="margin:12px 0 0 0;font-size:15px;line-height:1.6;color:#334E88;">Your hall booking request from the <strong style="color:#0B1F52;">Department of ${escapeHtml(departmentName)}</strong> has been sent to the Principal for review.</p>
 </td></tr>
 <tr><td style="padding:0 28px 10px 28px;">
 <p style="margin:0 0 10px 0;font-size:13px;font-weight:700;color:#0B1F52;">Booking reference</p>
@@ -159,15 +162,14 @@ Deno.serve(async (req: Request) => {
 <tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;">Time</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;border-bottom:1px solid #DBEAFE;text-align:right;">${escapeHtml(startTime)} &#8211; ${escapeHtml(endTime)}</td></tr>
 <tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;">Expected audience</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;border-bottom:1px solid #DBEAFE;text-align:right;">${escapeHtml(booking.expected_audience)} guests</td></tr>
 <tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;">Faculty coordinator</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;border-bottom:1px solid #DBEAFE;text-align:right;">${escapeHtml(booking.contact_name)} (${escapeHtml(booking.faculty_id)})</td></tr>
-<tr><td style="padding:10px 14px;font-size:13px;color:#334E88;border-bottom:1px solid #DBEAFE;">Faculty email</td><td style="padding:10px 14px;font-size:13px;color:#0B1F52;border-bottom:1px solid #DBEAFE;text-align:right;"><a href="mailto:${escapeHtml(booking.contact_email)}" style="color:#1A5BFA;text-decoration:none;">${escapeHtml(booking.contact_email)}</a></td></tr>
 <tr><td style="padding:10px 14px;font-size:13px;color:#334E88;">Faculty phone</td><td style="padding:10px 14px;font-size:13px;font-weight:600;color:#0B1F52;text-align:right;">${escapeHtml(booking.contact_phone)}</td></tr>
 </table>
 </td></tr>
 <tr><td align="center" style="padding:22px 28px 30px 28px;">
-<a href="${escapeHtml(portalUrl)}" style="display:inline-block;background-color:#1A5BFA;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">Open Admin Login Portal</a>
+<a href="${escapeHtml(portalUrl)}" style="display:inline-block;background-color:#1A5BFA;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">View My Bookings</a>
 </td></tr>
 <tr><td style="background-color:#EFF5FF;border-top:1px solid #BFDBFE;padding:18px 28px;font-size:12px;line-height:1.55;color:#334E88;">
-<p style="margin:0;">This is a transactional notification from the St. Joseph&#8217;s College Hall Management System regarding booking <strong>${escapeHtml(booking.booking_code)}</strong>. Reply directly to this email to reach the faculty coordinator.</p>
+<p style="margin:0;">This confirmation was sent to <strong>${escapeHtml(facultyEmail)}</strong> regarding booking <strong>${escapeHtml(booking.booking_code)}</strong>. Reply to this email if you need help from the Hall Manager office.</p>
 </td></tr>
 </table>
 </td></tr>
@@ -183,8 +185,8 @@ Deno.serve(async (req: Request) => {
     },
     body: JSON.stringify({
       from,
-      to: recipients,
-      reply_to: booking.contact_email,
+      to: [facultyEmail],
+      reply_to: replyTo,
       subject,
       html,
       text,
@@ -196,5 +198,5 @@ Deno.serve(async (req: Request) => {
     return json({ error: resendData?.message || "Failed to send email via Resend." }, 502);
   }
 
-  return json({ sent: true, id: resendData?.id, recipientsCount: recipients.length });
+  return json({ sent: true, id: resendData?.id, recipient: facultyEmail });
 });
