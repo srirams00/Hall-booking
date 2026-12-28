@@ -409,6 +409,10 @@ export default function BookingModal({ hall, onClose, onBooked }) {
             startTime: String(existing.start_time).slice(0, 5),
             endTime: String(existing.end_time).slice(0, 5),
             eventTitle: existing.event_title,
+            expectedAudience: audience,
+            facultyName: facultyName.trim(),
+            facultyEmail: facultyEmail.trim().toLowerCase(),
+            facultyPhone: facultyPhone.trim(),
             status: existing.status,
           })
           onBooked?.()
@@ -439,6 +443,10 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       startTime,
       endTime,
       eventTitle: eventTitle.trim(),
+      expectedAudience: audience,
+      facultyName: facultyName.trim(),
+      facultyEmail: facultyEmail.trim().toLowerCase(),
+      facultyPhone: facultyPhone.trim(),
       status: nextStatus,
     })
     onBooked?.()
@@ -881,19 +889,23 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       maxWidth="max-w-2xl"
     >
       {(() => {
-        const letter = buildPermissionLetter({
+        const letterDetails = {
           departmentName,
           eventTitle,
           eventDate: date,
-        })
+          hallName: hall.name,
+          startTime,
+          endTime,
+          expectedAudience,
+          facultyName: facultyName.trim(),
+          facultyEmail: facultyEmail.trim().toLowerCase(),
+          facultyPhone: facultyPhone.trim(),
+        }
+        const letter = buildPermissionLetter(letterDetails)
         const handleDownload = async () => {
           setDownloadingPdf(true)
           try {
-            await exportPermissionLetterPdf({
-              departmentName,
-              eventTitle,
-              eventDate: date,
-            })
+            await exportPermissionLetterPdf(letterDetails)
           } finally {
             setDownloadingPdf(false)
           }
@@ -923,6 +935,11 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                   <p key={`close-${i}`} className={line === '' ? 'h-4' : ''}>{line}</p>
                 ))}
               </div>
+              {letter.footerLine && (
+                <p className="mt-6 border-t border-[#BFDBFE] pt-3 font-sans text-xs text-[#334E88]">
+                  {letter.footerLine}
+                </p>
+              )}
             </article>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Button variant="secondary" disabled={downloadingPdf || submitting} onClick={handleDownload}>
@@ -1001,6 +1018,13 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                     departmentName: submittedBooking.departmentName,
                     eventTitle: submittedBooking.eventTitle,
                     eventDate: submittedBooking.date,
+                    hallName: submittedBooking.hallName,
+                    startTime: submittedBooking.startTime,
+                    endTime: submittedBooking.endTime,
+                    expectedAudience: submittedBooking.expectedAudience,
+                    facultyName: submittedBooking.facultyName,
+                    facultyEmail: submittedBooking.facultyEmail,
+                    facultyPhone: submittedBooking.facultyPhone,
                     bookingCode: submittedBooking.booking_code,
                   })
                 } finally {

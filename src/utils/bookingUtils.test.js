@@ -186,11 +186,18 @@ test('calendar detects any pending booking on a date even when approved booking 
   assert.equal(hasPendingBookingOnDate(slots, '2026-12-23'), false)
 })
 
-test('buildPermissionLetter populates dynamic department, event, and date with no leftover placeholders', () => {
+test('buildPermissionLetter populates dynamic department, hall, event, date, time, audience, and faculty footer', () => {
   const letter = buildPermissionLetter({
     departmentName: 'Computer Science',
     eventTitle: 'National Seminar',
     eventDate: '2026-12-29',
+    hallName: 'Board Room',
+    startTime: '09:30',
+    endTime: '12:30',
+    expectedAudience: 40,
+    facultyName: 'silvest',
+    facultyEmail: 'faculty@sj.com',
+    facultyPhone: '1232141243',
   })
 
   const fullText = [
@@ -200,12 +207,20 @@ test('buildPermissionLetter populates dynamic department, event, and date with n
     letter.subject,
     ...letter.bodyParagraphs,
     ...letter.closingLines,
+    letter.footerLine,
   ].join('\n')
 
   assert.match(letter.fromLines.join(' '), /Department of Computer Science/)
-  assert.match(letter.subject, /National Seminar/)
+  assert.match(letter.subject, /Board Room/)
+  assert.match(letter.subject, /National Seminar" – Regarding\./)
+  assert.match(letter.bodyParagraphs[0], /Board Room/)
   assert.match(letter.bodyParagraphs[0], /Department of Computer Science/)
   assert.match(letter.bodyParagraphs[0], /29 Dec 2026/)
+  assert.match(letter.bodyParagraphs[0], /9:30 AM to 12:30 PM/)
+  assert.match(letter.bodyParagraphs[0], /40 guests/)
+  assert.match(letter.footerLine, /silvest/)
+  assert.match(letter.footerLine, /faculty@sj\.com/)
+  assert.match(letter.footerLine, /1232141243/)
   assert.doesNotMatch(fullText, /Information Technology/)
   assert.doesNotMatch(fullText, /\[.*\]/)
 })

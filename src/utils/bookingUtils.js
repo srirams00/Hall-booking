@@ -114,10 +114,36 @@ export function validateBookingFacultyFields({ facultyName, facultyId, email, ph
   return ''
 }
 
-export function buildPermissionLetter({ departmentName, eventTitle, eventDate }) {
+export function buildPermissionLetter({
+  departmentName,
+  eventTitle,
+  eventDate,
+  hallName,
+  startTime,
+  endTime,
+  expectedAudience,
+  facultyName,
+  facultyEmail,
+  facultyPhone,
+}) {
   const dept = String(departmentName || 'Department').trim()
   const event = String(eventTitle || 'Event').trim()
+  const hall = String(hallName || 'college hall').trim()
   const formattedDate = formatDate(eventDate) || String(eventDate || '')
+  const timeRange =
+    startTime && endTime
+      ? ` from ${formatTime12h(startTime)} to ${formatTime12h(endTime)}`
+      : ''
+  const audienceText =
+    expectedAudience && Number(expectedAudience) > 0
+      ? `, for an expected audience of approximately ${Number(expectedAudience)} guests`
+      : ''
+  const contactParts = [
+    facultyName && `Faculty Coordinator: ${String(facultyName).trim()}`,
+    facultyEmail && `Email: ${String(facultyEmail).trim()}`,
+    facultyPhone && `Phone: ${String(facultyPhone).trim()}`,
+  ].filter(Boolean)
+
   return {
     fromLines: [
       'From',
@@ -133,9 +159,9 @@ export function buildPermissionLetter({ departmentName, eventTitle, eventDate })
       'Tiruchirappalli.',
     ],
     salutation: 'Respected Rev. Fr. Secretary,',
-    subject: `Subject: Request for Permission to Use the Hall for Conducting a ${event}– Regarding.`,
+    subject: `Subject: Request for Permission to Use the ${hall} for Conducting "${event}" – Regarding.`,
     bodyParagraphs: [
-      `I kindly request you to permit us to use the college hall to conduct a seminar organised by the Department of ${dept} on ${formattedDate}.`,
+      `I kindly request you to permit us to use the ${hall} to conduct "${event}", organised by the Department of ${dept}, on ${formattedDate}${timeRange}${audienceText}.`,
       'Kindly allot the hall for the above-mentioned programme.',
       'Thank you for your kind consideration and support.',
     ],
@@ -147,12 +173,13 @@ export function buildPermissionLetter({ departmentName, eventTitle, eventDate })
       "St. Joseph's College (Autonomous)",
       'Tiruchirappalli.',
     ],
+    footerLine: contactParts.join('  |  '),
   }
 }
 
-export async function exportPermissionLetterPdf({ departmentName, eventTitle, eventDate, bookingCode }) {
+export async function exportPermissionLetterPdf(details) {
   const { jsPDF } = await import('jspdf')
-  const letter = buildPermissionLetter({ departmentName, eventTitle, eventDate })
+  const letter = buildPermissionLetter(details)
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   const marginX = 22
   const maxWidth = 166
@@ -194,7 +221,17 @@ export async function exportPermissionLetterPdf({ departmentName, eventTitle, ev
   y += 6
   writeLines(letter.closingLines, 6)
 
-  const slug = String(bookingCode || eventTitle || 'request')
+  if (letter.footerLine) {
+    const footerY = Math.min(Math.max(y + 16, 260), 274)
+    doc.setDrawColor(191, 219, 254)
+    doc.line(marginX, footerY - 6, marginX + maxWidth, footerY - 6)
+    doc.setFontSize(10)
+    doc.setTextColor(51, 78, 136)
+    const wrappedFooter = doc.splitTextToSize(letter.footerLine, maxWidth)
+    doc.text(wrappedFooter, marginX, footerY)
+  }
+
+  const slug = String(details.bookingCode || details.eventTitle || 'request')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
