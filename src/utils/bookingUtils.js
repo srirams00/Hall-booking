@@ -114,6 +114,93 @@ export function validateBookingFacultyFields({ facultyName, facultyId, email, ph
   return ''
 }
 
+export function buildPermissionLetter({ departmentName, eventTitle, eventDate }) {
+  const dept = String(departmentName || 'Department').trim()
+  const event = String(eventTitle || 'Event').trim()
+  const formattedDate = formatDate(eventDate) || String(eventDate || '')
+  return {
+    fromLines: [
+      'From',
+      'The Head of the Department',
+      `Department of ${dept}`,
+      "St. Joseph's College (Autonomous)",
+      'Tiruchirappalli.',
+    ],
+    toLines: [
+      'To',
+      'The Rev. Fr. Secretary',
+      "St. Joseph's College (Autonomous)",
+      'Tiruchirappalli.',
+    ],
+    salutation: 'Respected Rev. Fr. Secretary,',
+    subject: `Subject: Request for Permission to Use the Hall for Conducting a ${event}– Regarding.`,
+    bodyParagraphs: [
+      `I kindly request you to permit us to use the college hall to conduct a seminar organised by the Department of ${dept} on ${formattedDate}.`,
+      'Kindly allot the hall for the above-mentioned programme.',
+      'Thank you for your kind consideration and support.',
+    ],
+    closingLines: [
+      'Yours faithfully,',
+      '',
+      'Head of the Department',
+      `Department of ${dept}`,
+      "St. Joseph's College (Autonomous)",
+      'Tiruchirappalli.',
+    ],
+  }
+}
+
+export async function exportPermissionLetterPdf({ departmentName, eventTitle, eventDate, bookingCode }) {
+  const { jsPDF } = await import('jspdf')
+  const letter = buildPermissionLetter({ departmentName, eventTitle, eventDate })
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const marginX = 22
+  const maxWidth = 166
+  let y = 26
+
+  doc.setFont('times', 'normal')
+  doc.setFontSize(12)
+
+  const writeLines = (lines, lineHeight = 6) => {
+    lines.forEach((line) => {
+      if (!line) {
+        y += lineHeight
+        return
+      }
+      doc.text(line, marginX, y)
+      y += lineHeight
+    })
+  }
+
+  writeLines(letter.fromLines)
+  y += 6
+  writeLines(letter.toLines)
+  y += 8
+  doc.text(letter.salutation, marginX, y)
+  y += 9
+
+  doc.setFont('times', 'bold')
+  const subjectLines = doc.splitTextToSize(letter.subject, maxWidth)
+  doc.text(subjectLines, marginX, y)
+  y += subjectLines.length * 6 + 6
+
+  doc.setFont('times', 'normal')
+  letter.bodyParagraphs.forEach((para) => {
+    const wrapped = doc.splitTextToSize(para, maxWidth)
+    doc.text(wrapped, marginX, y)
+    y += wrapped.length * 6.5 + 4
+  })
+
+  y += 6
+  writeLines(letter.closingLines, 6)
+
+  const slug = String(bookingCode || eventTitle || 'request')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  doc.save(`sjc-hall-permission-${slug || 'request'}.pdf`)
+}
+
 export async function fetchAllBookingsForPeriod(supabaseClient, { from, to, pageSize = 500 }) {
   const rows = []
   let offset = 0

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  buildPermissionLetter,
   findConflictingSlot,
   formatTime12h,
   isValidTimeRange,
@@ -183,4 +184,28 @@ test('calendar detects any pending booking on a date even when approved booking 
   assert.equal(hasPendingBookingOnDate(slots, '2026-12-21'), true)
   assert.equal(hasPendingBookingOnDate(slots, '2026-12-22'), true)
   assert.equal(hasPendingBookingOnDate(slots, '2026-12-23'), false)
+})
+
+test('buildPermissionLetter populates dynamic department, event, and date with no leftover placeholders', () => {
+  const letter = buildPermissionLetter({
+    departmentName: 'Computer Science',
+    eventTitle: 'National Seminar',
+    eventDate: '2026-12-29',
+  })
+
+  const fullText = [
+    ...letter.fromLines,
+    ...letter.toLines,
+    letter.salutation,
+    letter.subject,
+    ...letter.bodyParagraphs,
+    ...letter.closingLines,
+  ].join('\n')
+
+  assert.match(letter.fromLines.join(' '), /Department of Computer Science/)
+  assert.match(letter.subject, /National Seminar/)
+  assert.match(letter.bodyParagraphs[0], /Department of Computer Science/)
+  assert.match(letter.bodyParagraphs[0], /29 Dec 2026/)
+  assert.doesNotMatch(fullText, /Information Technology/)
+  assert.doesNotMatch(fullText, /\[.*\]/)
 })

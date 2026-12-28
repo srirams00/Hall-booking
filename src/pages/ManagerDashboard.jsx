@@ -123,13 +123,10 @@ export default function ManagerDashboard() {
     const to = from + PAGE_SIZE - 1
     let bQuery = supabase
       .from('bookings')
-      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)', { count: 'exact' })
+      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, created_at, hall:halls(id, name), department:departments(id, code, name)', { count: 'exact' })
       .range(from, to)
 
     if (statusFilter !== 'all') bQuery = bQuery.eq('status', statusFilter)
-    if (statusFilter === 'pending') {
-      bQuery = bQuery.order('is_priority', { ascending: false })
-    }
     bQuery = bQuery.order('created_at', { ascending: false })
 
     const q = requestSearch.trim()
@@ -494,11 +491,6 @@ export default function ManagerDashboard() {
                               <p className="font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</p>
                               <p className="font-bold text-[#0B1F52]">{b.hall?.name}</p>
                               <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
-                              {b.is_priority && (
-                                <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-inset ring-[#D97706]/35">
-                                  High Priority
-                                </span>
-                              )}
                             </div>
                             <StatusBadge status={b.status} />
                           </div>
@@ -586,11 +578,6 @@ export default function ManagerDashboard() {
                               <td className="px-4 py-3">
                                 <p className="font-semibold text-[#0B1F52]">{b.hall?.name}</p>
                                 <p className="text-xs text-[#334E88] tabular-nums">{b.event_title} • {b.expected_audience} guests</p>
-                                {b.is_priority && (
-                                  <span className="mt-1 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-inset ring-[#D97706]/35">
-                                    High Priority
-                                  </span>
-                                )}
                                 {conflict && (
                                   <p className="mt-1 text-xs font-semibold text-rose-700 tabular-nums">
                                     Conflicts with {conflict.booking_code} ({formatTime12h(conflict.start_time)}–{formatTime12h(conflict.end_time)})

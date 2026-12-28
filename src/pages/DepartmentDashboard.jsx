@@ -54,7 +54,7 @@ export default function DepartmentDashboard() {
     const to = from + PAGE_SIZE - 1
     let query = supabase
       .from('bookings')
-      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, is_priority, priority_reason, status, manager_note, created_at, hall:halls(id, name, capacity), department:departments(id, code, name)', { count: 'exact' })
+      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, created_at, hall:halls(id, name, capacity), department:departments(id, code, name)', { count: 'exact' })
       .eq('department_id', profile.department_id)
       .order('created_at', { ascending: false })
       .range(from, to)

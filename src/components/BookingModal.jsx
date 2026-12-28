@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle,
   Clock,
+  FilePdf,
   Info,
 } from '@phosphor-icons/react'
 import { useNavigate } from 'react-router-dom'
@@ -13,6 +14,8 @@ import { getCached, setCached, invalidateCache } from '../lib/cache'
 import { useAuth } from '../context/AuthContext'
 import { getHallImage } from '../utils/hallImages'
 import {
+  buildPermissionLetter,
+  exportPermissionLetterPdf,
   formatDate,
   formatTime12h,
   isValidTimeRange,
@@ -31,7 +34,7 @@ import {
 import { cn } from '../lib/utils'
 import { Dialog } from './ui/dialog'
 import { Button } from './ui/button'
-import { Input, Textarea, Select, Alert, Spinner } from './ui/primitives'
+import { Input, Select, Alert, Spinner } from './ui/primitives'
 
 const SESSION_LABELS = {
   morning: 'Morning (until 1:00 PM)',
@@ -87,9 +90,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
   const [facultyPhoneReady, setFacultyPhoneReady] = useState(false)
   const [eventTitle, setEventTitle] = useState('')
   const [expectedAudience, setExpectedAudience] = useState('')
-  const [isPriority, setIsPriority] = useState(false)
-  const [priorityReason, setPriorityReason] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [submittedBooking, setSubmittedBooking] = useState(null)
   const [calendarSlots, setCalendarSlots] = useState([])
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
@@ -336,10 +338,6 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       setError(`Expected audience count must be between 1 and ${hall.capacity}.`)
       return
     }
-    if (isPriority && !priorityReason.trim()) {
-      setError('Add a reason for marking this request as high priority.')
-      return
-    }
     if (!supabase) {
       setError('The booking service is not configured.')
       return
@@ -371,8 +369,6 @@ export default function BookingModal({ hall, onClose, onBooked }) {
           faculty_id: facultyId.trim(),
           contact_email: facultyEmail.trim().toLowerCase(),
           contact_phone: facultyPhone.trim(),
-          is_priority: isPriority,
-          priority_reason: isPriority ? priorityReason.trim() : '',
           idempotency_key: idempotencyKey,
           status: nextStatus,
           ...(nextStatus === 'approved'
@@ -398,7 +394,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       if (insertError.code === '23505' && /idempotency/i.test(insertError.message || '')) {
         const { data: existing, error: fetchExistingErr } = await supabase
           .from('bookings')
-          .select('booking_code, event_date, start_time, end_time, event_title, status, is_priority, priority_reason, hall:halls(name), department:departments(name)')
+          .select('booking_code, event_date, start_time, end_time, event_title, status, hall:halls(name), department:departments(name)')
           .eq('idempotency_key', idempotencyKey)
           .eq('created_by', profile.id)
           .maybeSingle()
@@ -414,8 +410,6 @@ export default function BookingModal({ hall, onClose, onBooked }) {
             endTime: String(existing.end_time).slice(0, 5),
             eventTitle: existing.event_title,
             status: existing.status,
-            isPriority: existing.is_priority,
-            priorityReason: existing.priority_reason || '',
           })
           onBooked?.()
           return
@@ -438,8 +432,6 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       endTime,
       eventTitle: eventTitle.trim(),
       status: nextStatus,
-      isPriority,
-      priorityReason: isPriority ? priorityReason.trim() : '',
     })
     onBooked?.()
   }
@@ -827,40 +819,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                       </div>
                     </section>
 
-                    <section className="flex flex-col gap-3">
-                      <h5 className="border-b border-[#BFDBFE] pb-1.5 text-xs font-bold uppercase tracking-wider text-[#334E88]">
-                        Priority
-                      </h5>
-                      <label className="flex items-start gap-2.5 text-sm text-[#0B1F52] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isPriority}
-                          onChange={(e) => {
-                            setIsPriority(e.target.checked)
-                            if (!e.target.checked) setPriorityReason('')
-                          }}
-                          className="mt-0.5 size-4 rounded border-[#BFDBFE] text-[#D97706] focus:ring-[#D97706]"
-                        />
-                        <span>
-                          <span className="font-semibold">High priority request</span>
-                          <span className="block text-xs text-[#334E88]">
-                            Check only for urgent events such as chief guest visits or accreditation reviews.
-                          </span>
-                        </span>
-                      </label>
-                      {isPriority && (
-                        <label className="flex flex-col gap-1.5 text-sm">
-                          <span className="font-semibold text-[#0B1F52]">Reason for high priority</span>
-                          <Textarea
-                            rows={2}
-                            required
-                            value={priorityReason}
-                            onChange={(e) => setPriorityReason(e.target.value)}
-                            placeholder="Explain why this booking needs urgent review."
-                          />
-                        </label>
-                      )}
-                      {isManager && (
+                    {isManager && (
+                      <section className="flex flex-col gap-3">
                         <label className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-sm text-[#0B1F52] cursor-pointer">
                           <input
                             type="checkbox"
@@ -875,8 +835,8 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                             </span>
                           </span>
                         </label>
-                      )}
-                    </section>
+                      </section>
+                    )}
                   </>
                 )}
 
@@ -909,79 +869,84 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       open={confirmOpen}
       onClose={() => { if (!submitting) setConfirmOpen(false) }}
       title="Confirm booking request"
-      subtitle="Double-check every detail before sending this request for review."
-      maxWidth="max-w-lg"
+      subtitle="Review the formal permission letter before sending it to the Hall Manager and Principal."
+      maxWidth="max-w-2xl"
     >
-      <div className="flex flex-col gap-4">
-        <dl className="grid gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#F5F9FF] p-4 text-sm text-[#0B1F52]">
-          <div className="flex justify-between gap-3">
-            <dt className="text-[#334E88]">Hall</dt>
-            <dd className="font-semibold text-right">{hall.name}</dd>
-          </div>
-          {isManager && (
-            <div className="flex justify-between gap-3">
-              <dt className="text-[#334E88]">Department</dt>
-              <dd className="font-semibold text-right">{departmentName}</dd>
+      {(() => {
+        const letter = buildPermissionLetter({
+          departmentName,
+          eventTitle,
+          eventDate: date,
+        })
+        const handleDownload = async () => {
+          setDownloadingPdf(true)
+          try {
+            await exportPermissionLetterPdf({
+              departmentName,
+              eventTitle,
+              eventDate: date,
+            })
+          } finally {
+            setDownloadingPdf(false)
+          }
+        }
+        return (
+          <div className="flex flex-col gap-4">
+            <article className="rounded-xl border border-[#BFDBFE] bg-white p-5 font-serif text-sm leading-relaxed text-[#0B1F52] shadow-xs sm:p-7 sm:text-[15px]">
+              <div className="space-y-0.5">
+                {letter.fromLines.map((line, i) => (
+                  <p key={`from-${i}`} className={i === 0 ? 'font-bold' : ''}>{line}</p>
+                ))}
+              </div>
+              <div className="mt-5 space-y-0.5">
+                {letter.toLines.map((line, i) => (
+                  <p key={`to-${i}`} className={i === 0 ? 'font-bold' : ''}>{line}</p>
+                ))}
+              </div>
+              <p className="mt-5">{letter.salutation}</p>
+              <p className="mt-3 font-bold">{letter.subject}</p>
+              <div className="mt-4 space-y-3">
+                {letter.bodyParagraphs.map((para, i) => (
+                  <p key={`body-${i}`}>{para}</p>
+                ))}
+              </div>
+              <div className="mt-6 space-y-0.5">
+                {letter.closingLines.map((line, i) => (
+                  <p key={`close-${i}`} className={line === '' ? 'h-4' : ''}>{line}</p>
+                ))}
+              </div>
+            </article>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <Button variant="secondary" disabled={downloadingPdf || submitting} onClick={handleDownload}>
+                {downloadingPdf ? <Spinner /> : <FilePdf size={16} weight="bold" />}
+                {downloadingPdf ? 'Preparing PDF…' : 'Download PDF'}
+              </Button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <Button variant="secondary" disabled={submitting} onClick={() => setConfirmOpen(false)}>
+                  Go back and edit
+                </Button>
+                <Button disabled={submitting} onClick={handleConfirmedSubmit}>
+                  {submitting ? (
+                    <>
+                      <Spinner />
+                      Submitting…
+                    </>
+                  ) : (
+                    'Confirm and submit'
+                  )}
+                </Button>
+              </div>
             </div>
-          )}
-          {isManager && (
-            <div className="flex justify-between gap-3">
-              <dt className="text-[#334E88]">Status on submit</dt>
-              <dd className={cn('font-semibold text-right', approveNow ? 'text-emerald-700' : 'text-[#B45309]')}>
-                {approveNow ? 'Approved immediately' : 'Pending review'}
-              </dd>
-            </div>
-          )}
-          <div className="flex justify-between gap-3">
-            <dt className="text-[#334E88]">Date &amp; time</dt>
-            <dd className="font-semibold text-right tabular-nums">
-              {formatDate(date)} · {formatTime12h(startTime)} – {formatTime12h(endTime)}
-            </dd>
           </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-[#334E88]">Faculty</dt>
-            <dd className="font-semibold text-right">{facultyName.trim()} ({facultyId.trim()})</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-[#334E88]">Contact</dt>
-            <dd className="text-right text-xs text-[#334E88] tabular-nums">
-              {facultyEmail.trim().toLowerCase()} · {facultyPhone.trim()}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-[#334E88]">Event</dt>
-            <dd className="font-semibold text-right">{eventTitle.trim()} ({expectedAudience} guests)</dd>
-          </div>
-          {isPriority && (
-            <div className="border-t border-[#D97706]/30 pt-2.5">
-              <dt className="text-xs font-bold uppercase tracking-wide text-[#B45309]">High priority</dt>
-              <dd className="mt-0.5 text-xs text-[#78350F]">{priorityReason.trim()}</dd>
-            </div>
-          )}
-        </dl>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" disabled={submitting} onClick={() => setConfirmOpen(false)}>
-            Go back and edit
-          </Button>
-          <Button disabled={submitting} onClick={handleConfirmedSubmit}>
-            {submitting ? (
-              <>
-                <Spinner />
-                Submitting…
-              </>
-            ) : (
-              'Confirm and submit'
-            )}
-          </Button>
-        </div>
-      </div>
+        )
+      })()}
     </Dialog>
 
     <Dialog
       open={Boolean(submittedBooking)}
       onClose={onClose}
       title={submittedBooking?.status === 'approved' ? 'Booking confirmed' : 'Booking requested'}
-      subtitle={submittedBooking?.status === 'approved' ? 'This booking is approved and locked on the calendar.' : 'Your request is waiting for review.'}
+      subtitle={submittedBooking?.status === 'approved' ? 'This booking is approved and locked on the calendar.' : 'Your request has been sent to the Hall Manager and Principal.'}
       maxWidth="max-w-md"
     >
       {submittedBooking && (
@@ -992,7 +957,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
               <p className="font-semibold">
                 {submittedBooking.status === 'approved'
                   ? `Booking approved for ${submittedBooking.departmentName}.`
-                  : 'Your booking request has been sent.'}
+                  : 'Your booking request has been sent to the Hall Manager and Principal.'}
               </p>
               <p className="mt-1 text-xs text-emerald-800">
                 {isManager
@@ -1016,18 +981,34 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                 {formatDate(submittedBooking.date)} · {formatTime12h(submittedBooking.startTime)} – {formatTime12h(submittedBooking.endTime)}
               </dd>
             </div>
-            {submittedBooking.isPriority && (
-              <div className="flex justify-between gap-3 border-t border-[#D97706]/30 pt-2">
-                <dt className="font-semibold text-[#B45309]">Priority</dt>
-                <dd className="font-semibold text-[#B45309]">High priority</dd>
-              </div>
-            )}
           </dl>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="secondary" onClick={onClose}>Done</Button>
-            <Button onClick={() => { onClose(); navigate(isManager ? '/manager' : '/department') }}>
-              {isManager ? 'View Manager Console' : 'View my bookings'}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <Button
+              variant="secondary"
+              disabled={downloadingPdf}
+              onClick={async () => {
+                setDownloadingPdf(true)
+                try {
+                  await exportPermissionLetterPdf({
+                    departmentName: submittedBooking.departmentName,
+                    eventTitle: submittedBooking.eventTitle,
+                    eventDate: submittedBooking.date,
+                    bookingCode: submittedBooking.booking_code,
+                  })
+                } finally {
+                  setDownloadingPdf(false)
+                }
+              }}
+            >
+              {downloadingPdf ? <Spinner /> : <FilePdf size={16} weight="bold" />}
+              {downloadingPdf ? 'Preparing…' : 'Download PDF'}
             </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button variant="secondary" onClick={onClose}>Done</Button>
+              <Button onClick={() => { onClose(); navigate(isManager ? '/manager' : '/department') }}>
+                {isManager ? 'View Manager Console' : 'View my bookings'}
+              </Button>
+            </div>
           </div>
         </div>
       )}
