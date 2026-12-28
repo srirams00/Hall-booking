@@ -375,7 +375,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
             ? { decided_by: profile.id, decided_at: new Date().toISOString() }
             : {}),
         })
-        .select('booking_code')
+        .select('id, booking_code')
         .single()
       inserted = result.data
       insertError = result.error
@@ -421,6 +421,14 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       return
     }
     setIdempotencyKey(crypto.randomUUID())
+    if (inserted?.id) {
+      supabase.functions
+        .invoke('send-booking-email', { body: { bookingId: inserted.id } })
+        .then(({ error: mailErr }) => {
+          if (mailErr) console.warn('Email notification failed:', mailErr.message)
+        })
+        .catch((err) => console.warn('Email notification failed:', err))
+    }
     invalidateCache(`calendar:${hall.id}:`)
     setConfirmOpen(false)
     setSubmittedBooking({

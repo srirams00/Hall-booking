@@ -3,7 +3,7 @@
 Standalone, email-client-safe HTML templates (`table` layout, inline CSS, `600px` max width, hidden preheader, no JavaScript or remote fonts). Open either `.html` file directly in a browser to preview.
 
 ## Files
-- `booking-request-letter.html` — Formal permission letter sent to **Rev. Fr. Secretary & Hall Manager** on new booking submission.
+- `booking-request-letter.html` — Concise booking request alert with booking reference & Admin Login Portal button. Currently sent to `silvest43n85@gmail.com` via `supabase/functions/send-booking-email` (override later with the `BOOKING_ALERT_EMAILS` Supabase secret).
 - `booking-status-update.html` — Transactional update sent to the **Department & Faculty** on approval, decline, or reschedule request.
 
 ## Merge Variables
