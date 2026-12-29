@@ -143,7 +143,16 @@ export default function PrincipalDashboard() {
     )
     supabase.functions
       .invoke('send-booking-email', { body: { bookingId, kind: 'status_update' } })
-      .catch(() => {})
+      .then(({ error: mailErr }) => {
+        if (mailErr) {
+          console.warn('Email notification failed:', mailErr.message)
+          setError(`Decision saved, but email notification failed: ${mailErr.message}`)
+        }
+      })
+      .catch((err) => {
+        console.warn('Email notification failed:', err)
+        setError(`Decision saved, but email notification failed: ${err?.message || 'Unknown error'}`)
+      })
     invalidateCache('calendar:')
     await loadAll()
     return true

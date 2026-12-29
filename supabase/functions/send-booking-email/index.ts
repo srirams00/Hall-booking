@@ -94,11 +94,16 @@ Deno.serve(async (req: Request) => {
 
   if (fetchErr || !booking) return json({ error: "Booking not found." }, 404);
 
-  const { data: callerProfile } = await adminClient
+  const { data: callerProfile, error: profileErr } = await adminClient
     .from("profiles")
-    .select("role, full_name")
+    .select("role, display_name")
     .eq("id", userData.user.id)
     .maybeSingle();
+
+  if (profileErr) {
+    console.error("Profile lookup failed:", profileErr.message);
+    return json({ error: "Failed to verify caller profile." }, 500);
+  }
 
   const isOwner = booking.created_by === userData.user.id;
   const isAdmin = callerProfile?.role === "manager" || callerProfile?.role === "principal";
@@ -138,7 +143,7 @@ Deno.serve(async (req: Request) => {
     };
     const statusLabel = statusLabels[booking.status] || String(booking.status || "Updated");
     const reviewerName =
-      callerProfile?.full_name?.trim() ||
+      callerProfile?.display_name?.trim() ||
       (callerProfile?.role === "principal" ? "Principal" : "Hall Manager");
     const managerNote = String(booking.manager_note || "").trim();
 
@@ -278,6 +283,7 @@ ${noteBlock}
 
   const resendData = await resendRes.json().catch(() => ({}));
   if (!resendRes.ok) {
+    console.error("Resend error:", resendRes.status, resendData);
     return json({ error: resendData?.message || "Failed to send email via Resend." }, 502);
   }
 
