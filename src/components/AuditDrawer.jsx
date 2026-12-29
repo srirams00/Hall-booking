@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { FilePdf } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
 import { Sheet } from './ui/dialog'
-import { Skeleton } from './ui/primitives'
+import { Button } from './ui/button'
+import { Skeleton, Spinner } from './ui/primitives'
 import { formatDate, formatTime12h } from '../utils/bookingUtils'
 
-export default function AuditDrawer({ booking, onClose }) {
+export default function AuditDrawer({ booking, onClose, onDownloadPdf, downloadingPdf = false }) {
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -50,6 +52,20 @@ export default function AuditDrawer({ booking, onClose }) {
               <p className="mt-1.5 border-t border-[#BFDBFE] pt-2">
                 <strong className="font-semibold">Manager note:</strong> {booking.manager_note}
               </p>
+            )}
+            {onDownloadPdf && (
+              <div className="mt-2 border-t border-[#BFDBFE] pt-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="w-full sm:w-auto"
+                  disabled={downloadingPdf}
+                  onClick={() => onDownloadPdf(booking)}
+                >
+                  {downloadingPdf ? <Spinner className="size-3.5" /> : <FilePdf size={15} weight="bold" />}
+                  {downloadingPdf ? 'Preparing PDF…' : 'Download Permission Letter PDF'}
+                </Button>
+              </div>
             )}
           </div>
 

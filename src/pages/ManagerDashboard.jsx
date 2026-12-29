@@ -11,6 +11,7 @@ import {
   ClockCounterClockwise,
 } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
+import { sendBookingEmail } from '../lib/bookingEmail'
 import { invalidateCache } from '../lib/cache'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
@@ -207,14 +208,20 @@ export default function ManagerDashboard() {
       setError(rpcError.message)
       return false
     }
-    setMessage(
+    const baseMsg =
       action === 'approve'
         ? 'Booking accepted.'
         : action === 'decline'
           ? 'Booking declined.'
           : 'Date change request sent to department for confirmation.'
-    )
     invalidateCache('calendar:')
+    const mailRes = await sendBookingEmail({ bookingId, kind: 'status_update' })
+    if (mailRes.ok) {
+      setMessage(`${baseMsg} Email notification sent to staff.`)
+    } else {
+      setMessage(baseMsg)
+      setError(`Booking updated, but the email notification could not be sent: ${mailRes.error}`)
+    }
     await loadAll()
     return true
   }

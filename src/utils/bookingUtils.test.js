@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  bookingToLetterDetails,
   buildPermissionLetter,
   findConflictingSlot,
+  formatDateIST,
   formatTime12h,
+  getRecentDecisionLabel,
   isValidTimeRange,
   rangesOverlap,
   resolveLoginEmail,
@@ -223,4 +226,93 @@ test('buildPermissionLetter populates dynamic department, hall, event, date, tim
   assert.match(letter.footerLine, /1232141243/)
   assert.doesNotMatch(fullText, /Information Technology/)
   assert.doesNotMatch(fullText, /\[.*\]/)
+})
+
+test('formatDateIST formats ISO timestamps in Asia/Kolkata and ignores invalid values', () => {
+  // 2026-12-25 20:00 UTC is 2026-12-26 01:30 IST
+  assert.equal(formatDateIST('2026-12-25T20:00:00.000Z'), '26 Dec 2026')
+  assert.equal(formatDateIST('2026-12-29T03:00:00.000Z'), '29 Dec 2026')
+  assert.equal(formatDateIST('not-a-date'), '')
+  assert.equal(formatDateIST(''), '')
+  assert.equal(formatDateIST(null), '')
+})
+
+test('getRecentDecisionLabel returns status-appropriate IST date labels', () => {
+  assert.equal(
+    getRecentDecisionLabel({
+      status: 'approved',
+      decided_at: '2026-12-29T03:00:00.000Z',
+      created_at: '2026-12-27T03:00:00.000Z',
+    }),
+    'Approved 29 Dec 2026'
+  )
+  assert.equal(
+    getRecentDecisionLabel({
+      status: 'declined',
+      decided_at: '2026-12-28T20:00:00.000Z',
+      created_at: '2026-12-27T03:00:00.000Z',
+    }),
+    'Declined 29 Dec 2026'
+  )
+  assert.equal(
+    getRecentDecisionLabel({
+      status: 'rescheduled',
+      decided_at: '2026-12-29T05:00:00.000Z',
+      created_at: '2026-12-27T03:00:00.000Z',
+    }),
+    'Updated 29 Dec 2026'
+  )
+  assert.equal(
+    getRecentDecisionLabel({
+      status: 'pending',
+      decided_at: null,
+      created_at: '2026-12-27T03:00:00.000Z',
+    }),
+    'Requested 27 Dec 2026'
+  )
+  assert.equal(
+    getRecentDecisionLabel({
+      status: 'cancelled',
+      decided_at: null,
+      created_at: '2026-12-26T03:00:00.000Z',
+    }),
+    'Requested 26 Dec 2026'
+  )
+  assert.equal(getRecentDecisionLabel(null), '')
+})
+
+test('bookingToLetterDetails maps a booking row into permission letter details', () => {
+  const details = bookingToLetterDetails(
+    {
+      booking_code: 'BK-000042',
+      event_title: 'chess',
+      event_date: '2026-12-29',
+      start_time: '09:00:00',
+      end_time: '11:00:00',
+      expected_audience: 100,
+      contact_name: 'kishor',
+      contact_email: 'kishor@example.com',
+      contact_phone: '9952538080',
+      hall: { name: 'ComAV Auditorium' },
+      department: { name: 'Computer Science' },
+    },
+    'Fallback Dept'
+  )
+
+  assert.deepEqual(details, {
+    departmentName: 'Computer Science',
+    eventTitle: 'chess',
+    eventDate: '2026-12-29',
+    hallName: 'ComAV Auditorium',
+    startTime: '09:00:00',
+    endTime: '11:00:00',
+    expectedAudience: 100,
+    facultyName: 'kishor',
+    facultyEmail: 'kishor@example.com',
+    facultyPhone: '9952538080',
+    bookingCode: 'BK-000042',
+  })
+
+  assert.equal(bookingToLetterDetails({ event_title: 'Talk' }, 'Physics').departmentName, 'Physics')
+  assert.equal(bookingToLetterDetails(null), null)
 })

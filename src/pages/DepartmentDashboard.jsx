@@ -1,39 +1,53 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, ClockCounterClockwise, PencilSimple, XCircle } from '@phosphor-icons/react'
+import { Plus, ClockCounterClockwise, FilePdf, PencilSimple, XCircle } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import StatusBadge from '../components/StatusBadge'
 import AuditDrawer from '../components/AuditDrawer'
+import RecentBookingsStrip from '../components/RecentBookingsStrip'
 import { Button } from '../components/ui/button'
 import { Card, Alert, Input, Textarea, TableSkeleton, Spinner } from '../components/ui/primitives'
 import { Dialog } from '../components/ui/dialog'
-import { formatDate, formatTime12h, isValidTimeRange, rangesOverlap } from '../utils/bookingUtils'
+import {
+  bookingToLetterDetails,
+  exportPermissionLetterPdf,
+  formatDate,
+  formatTime12h,
+  isValidTimeRange,
+  rangesOverlap,
+} from '../utils/bookingUtils'
 import { getTodayIST } from '../utils/availabilityUtils'
 import { cn } from '../lib/utils'
 import { useIsDesktop } from '../lib/useIsDesktop'
 
 const PAGE_SIZE = 25
 
+const BOOKING_SELECT =
+  'id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, created_at, updated_at, decided_at, hall:halls(id, name, capacity), department:departments(id, code, name)'
+
 const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
 
 const DEPT_STATUS_FILTERS = [
-  ['all', 'All'],
-  ['approved', 'Approved'],
-  ['pending', 'Pending'],
-  ['rescheduled', 'Action Needed'],
-  ['declined', 'Declined'],
-  ['cancelled', 'Cancelled'],
+  ['all', 'All', 'total'],
+  ['approved', 'Approved', 'approved'],
+  ['pending', 'Pending', 'pending'],
+  ['rescheduled', 'Action Needed', 'rescheduled'],
+  ['declined', 'Declined', 'declined'],
+  ['cancelled', 'Cancelled', 'cancelled'],
 ]
 
 export default function DepartmentDashboard() {
   const { profile } = useAuth()
   const isDesktop = useIsDesktop()
   const [bookings, setBookings] = useState([])
+  const [recentBookings, setRecentBookings] = useState([])
   const [totalCount, setTotalCount] = useState(0)
   const [counts, setCounts] = useState(EMPTY_COUNTS)
   const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [summaryLoading, setSummaryLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [selectedBooking, setSelectedBooking] = useState(null)
@@ -44,6 +58,34 @@ export default function DepartmentDashboard() {
   const [editForm, setEditForm] = useState({ date: '', start: '', end: '', title: '', audience: '', note: '' })
   const [approvedSlots, setApprovedSlots] = useState([])
   const [submitting, setSubmitting] = useState(false)
+  const [downloadingId, setDownloadingId] = useState(null)
+
+  const loadSummary = useCallback(async ({ showRefresh = false } = {}) => {
+    if (!supabase || !profile?.department_id) {
+      setSummaryLoading(false)
+      return
+    }
+    if (showRefresh) setRefreshing(true)
+
+    const [recentRes, countRes] = await Promise.all([
+      supabase
+        .from('bookings')
+        .select(BOOKING_SELECT)
+        .eq('department_id', profile.department_id)
+        .order('created_at', { ascending: false })
+        .limit(3),
+      supabase.rpc('get_booking_counts'),
+    ])
+
+    if (recentRes.error) setError(recentRes.error.message)
+    else setRecentBookings(recentRes.data || [])
+
+    if (!countRes.error && countRes.data) {
+      setCounts({ ...EMPTY_COUNTS, ...countRes.data })
+    }
+    setSummaryLoading(false)
+    setRefreshing(false)
+  }, [profile?.department_id])
 
   const loadBookings = useCallback(async () => {
     if (!supabase || !profile?.department_id) {
@@ -54,7 +96,7 @@ export default function DepartmentDashboard() {
     const to = from + PAGE_SIZE - 1
     let query = supabase
       .from('bookings')
-      .select('id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, created_at, hall:halls(id, name, capacity), department:departments(id, code, name)', { count: 'exact' })
+      .select(BOOKING_SELECT, { count: 'exact' })
       .eq('department_id', profile.department_id)
       .order('created_at', { ascending: false })
       .range(from, to)
@@ -65,26 +107,37 @@ export default function DepartmentDashboard() {
       query = query.or(`booking_code.ilike.%${q}%,event_title.ilike.%${q}%,contact_name.ilike.%${q}%`)
     }
 
-    const [listRes, countRes] = await Promise.all([
-      query,
-      supabase.rpc('get_booking_counts'),
-    ])
+    const listRes = await query
 
     if (listRes.error) setError(listRes.error.message)
     else {
       setBookings(listRes.data || [])
       setTotalCount(listRes.count || 0)
     }
-    if (!countRes.error && countRes.data) {
-      setCounts({ ...EMPTY_COUNTS, ...countRes.data })
-    }
     setLoading(false)
   }, [profile?.department_id, page, statusFilter, search])
+
+  useEffect(() => {
+    const id = setTimeout(() => { loadSummary() }, 0)
+    return () => clearTimeout(id)
+  }, [loadSummary])
 
   useEffect(() => {
     const id = setTimeout(() => { loadBookings() }, 0)
     return () => clearTimeout(id)
   }, [loadBookings])
+
+  const handleRefresh = useCallback(async () => {
+    setError('')
+    await Promise.all([loadSummary({ showRefresh: true }), loadBookings()])
+  }, [loadSummary, loadBookings])
+
+  const focusActionNeeded = () => {
+    setStatusFilter('rescheduled')
+    setPage(0)
+    const section = document.getElementById('all-bookings-heading')
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   const openResubmit = (booking) => {
     setError('')
@@ -111,6 +164,22 @@ export default function DepartmentDashboard() {
             rangesOverlap(editForm.start, editForm.end, s.start_time, s.end_time)
         )
       : null
+
+  const handleDownloadPdf = async (booking) => {
+    setError('')
+    setDownloadingId(booking.id)
+    try {
+      const details = bookingToLetterDetails(
+        booking,
+        profile?.department?.name || profile?.display_name
+      )
+      await exportPermissionLetterPdf(details)
+    } catch (err) {
+      setError(err?.message || 'Unable to generate PDF right now.')
+    } finally {
+      setDownloadingId(null)
+    }
+  }
 
   const handleResubmit = async (e) => {
     e.preventDefault()
@@ -141,24 +210,27 @@ export default function DepartmentDashboard() {
     }
     setEditTarget(null)
     setMessage('Updated request resubmitted for Manager re-approval.')
-    loadBookings()
+    await Promise.all([loadSummary(), loadBookings()])
   }
 
   const handleCancel = async (bookingId) => {
     setError('')
-    const previous = bookings
+    const previousBookings = bookings
+    const previousRecent = recentBookings
     setBookings((list) => list.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b)))
+    setRecentBookings((list) => list.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b)))
     const { error: rpcError } = await supabase.rpc('cancel_booking', {
       p_booking_id: bookingId,
       p_note: '',
     })
     if (rpcError) {
-      setBookings(previous)
+      setBookings(previousBookings)
+      setRecentBookings(previousRecent)
       setError(rpcError.message)
       return
     }
     setMessage('Booking cancelled.')
-    loadBookings()
+    await Promise.all([loadSummary(), loadBookings()])
   }
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
@@ -191,78 +263,85 @@ export default function DepartmentDashboard() {
         </div>
       </section>
 
-      {/* #BFDBFE KPI Strip */}
-      <section className="w-full border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
-        <div className="fluid-container grid grid-cols-2 gap-3 py-4 sm:grid-cols-3 lg:grid-cols-5">
-          {[
-            { key: 'all', label: 'Total Requests', value: counts.total },
-            { key: 'pending', label: 'Pending Review', value: counts.pending },
-            { key: 'rescheduled', label: 'Action Needed', value: counts.rescheduled },
-            { key: 'approved', label: 'Approved', value: counts.approved },
-            { key: 'declined', label: 'Declined', value: counts.declined },
-          ].map((c) => {
-            const active = statusFilter === c.key
-            return (
-              <button
-                key={c.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => { setStatusFilter(c.key); setPage(0) }}
-                className={cn(
-                  'cursor-pointer rounded-xl border px-4 py-3 text-left transition last:col-span-2 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A5BFA] lg:last:col-span-1',
-                  active
-                    ? 'border-[#1A5BFA] bg-white ring-2 ring-[#1A5BFA]/25'
-                    : 'border-white bg-white/95 hover:border-[#1A5BFA]/50'
-                )}
-              >
-                <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
-                <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
-                  {c.value}
-                </p>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+      {/* Priority Last 3 Requests Strip */}
+      <RecentBookingsStrip
+        bookings={recentBookings}
+        loading={summaryLoading}
+        refreshing={refreshing}
+        downloadingId={downloadingId}
+        onRefresh={handleRefresh}
+        onDownloadPdf={handleDownloadPdf}
+        onResubmit={openResubmit}
+        onViewHistory={setSelectedBooking}
+      />
 
       <section className="fluid-container flex flex-col gap-4 py-6 sm:py-8">
         {counts.rescheduled > 0 && (
-          <Alert tone="info">
-            <strong>Action needed:</strong> The Manager requested a date/time change on{' '}
-            <strong>{counts.rescheduled}</strong> booking(s). Review the note and click{' '}
-            <strong>Edit &amp; Resubmit</strong> to send it back for final approval.
+          <Alert tone="info" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p>
+              <strong>Action needed:</strong> The Manager requested a date/time change on{' '}
+              <strong>{counts.rescheduled}</strong> booking(s). Review the note and click{' '}
+              <strong>Edit &amp; Resubmit</strong> to send it back for final approval.
+            </p>
+            {statusFilter !== 'rescheduled' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={focusActionNeeded}
+                className="shrink-0 self-start sm:self-center"
+              >
+                Show Action Needed
+              </Button>
+            )}
           </Alert>
         )}
         {error && <Alert tone="error">{error}</Alert>}
         {message && <Alert tone="success">{message}</Alert>}
 
         {!loading && counts.total > 0 && (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-2">
-              {DEPT_STATUS_FILTERS.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={statusFilter === key}
-                  onClick={() => { setStatusFilter(key); setPage(0) }}
-                  className={cn(
-                    'min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition',
-                    statusFilter === key
-                      ? 'bg-[#1A5BFA] text-white'
-                      : 'bg-white text-[#0B1F52] ring-1 ring-[#BFDBFE] hover:bg-[#EFF5FF]'
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
+          <div className="flex flex-col gap-3">
+            <h2 id="all-bookings-heading" className="text-base font-extrabold tracking-tight text-[#0B1F52] sm:text-lg">
+              All Bookings
+            </h2>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-2">
+                {DEPT_STATUS_FILTERS.map(([key, label, countKey]) => {
+                  const active = statusFilter === key
+                  const countValue = counts[countKey] ?? 0
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => { setStatusFilter(key); setPage(0) }}
+                      className={cn(
+                        'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition',
+                        active
+                          ? 'bg-[#1A5BFA] text-white'
+                          : 'bg-white text-[#0B1F52] ring-1 ring-[#BFDBFE] hover:bg-[#EFF5FF]'
+                      )}
+                    >
+                      <span>{label}</span>
+                      <span
+                        className={cn(
+                          'rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums',
+                          active ? 'bg-white/20 text-white' : 'bg-[#EFF5FF] text-[#334E88]'
+                        )}
+                      >
+                        {countValue}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <Input
+                aria-label="Search department bookings"
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(0) }}
+                placeholder="Search code, hall, event..."
+                className="w-full sm:max-w-xs"
+              />
             </div>
-            <Input
-              aria-label="Search department bookings"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(0) }}
-              placeholder="Search code, hall, event..."
-              className="w-full sm:max-w-xs"
-            />
           </div>
         )}
 
@@ -322,6 +401,17 @@ export default function DepartmentDashboard() {
                           Edit &amp; Resubmit
                         </Button>
                       )}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="min-h-9"
+                        disabled={downloadingId === b.id}
+                        aria-label={`Download permission letter PDF for ${b.booking_code}`}
+                        onClick={() => handleDownloadPdf(b)}
+                      >
+                        {downloadingId === b.id ? <Spinner className="size-3.5" /> : <FilePdf size={14} weight="bold" />}
+                        {downloadingId === b.id ? 'Preparing…' : 'Download PDF'}
+                      </Button>
                       <Button variant="secondary" size="sm" className="min-h-9" onClick={() => setSelectedBooking(b)}>
                         <ClockCounterClockwise size={14} weight="bold" />
                         History
@@ -375,6 +465,17 @@ export default function DepartmentDashboard() {
                                 Edit &amp; Resubmit
                               </Button>
                             )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={downloadingId === b.id}
+                              title="Download permission letter PDF"
+                              aria-label={`Download permission letter PDF for ${b.booking_code}`}
+                              onClick={() => handleDownloadPdf(b)}
+                            >
+                              {downloadingId === b.id ? <Spinner className="size-3.5" /> : <FilePdf size={14} weight="bold" />}
+                              {downloadingId === b.id ? 'Preparing…' : 'PDF'}
+                            </Button>
                             <Button variant="ghost" size="sm" onClick={() => setSelectedBooking(b)}>
                               <ClockCounterClockwise size={14} weight="bold" />
                               History
@@ -478,7 +579,12 @@ export default function DepartmentDashboard() {
         )}
       </Dialog>
 
-      <AuditDrawer booking={selectedBooking} onClose={() => setSelectedBooking(null)} />
+      <AuditDrawer
+        booking={selectedBooking}
+        onClose={() => setSelectedBooking(null)}
+        onDownloadPdf={handleDownloadPdf}
+        downloadingPdf={Boolean(selectedBooking && downloadingId === selectedBooking.id)}
+      />
     </div>
   )
 }

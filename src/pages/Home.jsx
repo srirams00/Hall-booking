@@ -6,8 +6,7 @@ import {
 } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/button'
-import lawleyImg from '../assets/halls/lawley.webp'
-import lawley480 from '../assets/halls/lawley-480.webp'
+import arenaImg from '../assets/arena.jpg'
 import jubileeImg from '../assets/halls/jubilee.webp'
 import jubilee480 from '../assets/halls/jubilee-480.webp'
 import sailImg from '../assets/halls/sail.webp'
@@ -90,21 +89,15 @@ export default function Home() {
           </div>
 
           <div className="min-w-0 lg:col-span-6 xl:col-span-5">
-            <div className="relative pb-2.5 pr-2.5 sm:pb-3 sm:pr-3">
-              <div
-                className="absolute bottom-0 right-0 left-2.5 top-2.5 rounded-3xl bg-[#BFDBFE] sm:left-3 sm:top-3"
-                aria-hidden="true"
-              />
+            <div className="relative">
               <img
-                src={lawleyImg}
-                srcSet={`${lawley480} 480w, ${lawleyImg} 900w`}
-                sizes="(max-width: 1023px) 92vw, 42vw"
-                alt="Lawley Hall heritage building at St. Joseph's College"
+                src={arenaImg}
+                alt="Campus arena"
                 width={900}
-                height={600}
+                height={491}
                 fetchPriority="high"
                 decoding="async"
-                className="relative aspect-[4/3] max-h-[min(65vh,720px)] w-full rounded-3xl border-2 border-[#BFDBFE] object-cover shadow-xl"
+                className="relative aspect-[4/3] max-h-[min(65vh,720px)] w-full rounded-3xl object-cover shadow-xl"
               />
             </div>
           </div>

@@ -74,6 +74,35 @@ export function formatDate(dateStr) {
   })
 }
 
+export function formatDateIST(isoStr) {
+  if (!isoStr) return ''
+  const date = new Date(isoStr)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+export function getRecentDecisionLabel(booking) {
+  if (!booking) return ''
+  if (booking.status === BOOKING_STATUS.approved && booking.decided_at) {
+    return `Approved ${formatDateIST(booking.decided_at)}`
+  }
+  if (booking.status === BOOKING_STATUS.declined && booking.decided_at) {
+    return `Declined ${formatDateIST(booking.decided_at)}`
+  }
+  if (booking.status === BOOKING_STATUS.rescheduled && booking.decided_at) {
+    return `Updated ${formatDateIST(booking.decided_at)}`
+  }
+  if (booking.created_at) {
+    return `Requested ${formatDateIST(booking.created_at)}`
+  }
+  return ''
+}
+
 export function isValidTimeRange(startTime, endTime) {
   const start = timeToMinutes(startTime)
   const end = timeToMinutes(endTime)
@@ -174,6 +203,23 @@ export function buildPermissionLetter({
       'Tiruchirappalli.',
     ],
     footerLine: contactParts.join('  |  '),
+  }
+}
+
+export function bookingToLetterDetails(booking, fallbackDepartmentName = '') {
+  if (!booking) return null
+  return {
+    departmentName: booking.department?.name || fallbackDepartmentName || 'Department',
+    eventTitle: booking.event_title,
+    eventDate: booking.event_date,
+    hallName: booking.hall?.name,
+    startTime: booking.start_time,
+    endTime: booking.end_time,
+    expectedAudience: booking.expected_audience,
+    facultyName: booking.contact_name,
+    facultyEmail: booking.contact_email,
+    facultyPhone: booking.contact_phone,
+    bookingCode: booking.booking_code,
   }
 }
 
