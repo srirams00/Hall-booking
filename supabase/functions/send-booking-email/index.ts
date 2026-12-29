@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
   const { data: booking, error: fetchErr } = await adminClient
     .from("bookings")
     .select(
-      "id, booking_code, created_by, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, hall:halls(name), department:departments(name)"
+      "id, booking_code, created_by, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, decided_at, hall:halls(name), department:departments(name)"
     )
     .eq("id", bookingId)
     .single();
@@ -101,8 +101,8 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
 
   if (profileErr) {
-    console.error("Profile lookup failed:", profileErr.message);
-    return json({ error: "Failed to verify caller profile." }, 500);
+    console.error("Failed to load caller profile:", profileErr.message);
+    return json({ error: "Unable to verify sender permissions." }, 500);
   }
 
   const isOwner = booking.created_by === userData.user.id;
@@ -265,11 +265,17 @@ ${noteBlock}
 </html>`;
   }
 
+  const idempotencyKey =
+    kind === "status_update"
+      ? `booking-status/${booking.id}/${booking.status}/${booking.decided_at || "manual"}`
+      : `booking-submitted/${booking.id}`;
+
   const resendRes = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${resendApiKey}`,
       "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey.slice(0, 256),
     },
     body: JSON.stringify({
       from,

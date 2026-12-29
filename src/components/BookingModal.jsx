@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { sendBookingEmail } from '../lib/bookingEmail'
 import { getCached, setCached, invalidateCache } from '../lib/cache'
 import { useAuth } from '../context/AuthContext'
 import { getHallImage } from '../utils/hallImages'
@@ -426,12 +427,9 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     }
     setIdempotencyKey(crypto.randomUUID())
     if (inserted?.id) {
-      supabase.functions
-        .invoke('send-booking-email', { body: { bookingId: inserted.id } })
-        .then(({ error: mailErr }) => {
-          if (mailErr) console.warn('Email notification failed:', mailErr.message)
-        })
-        .catch((err) => console.warn('Email notification failed:', err))
+      sendBookingEmail({ bookingId: inserted.id, kind: 'submitted' }).then((mailRes) => {
+        if (!mailRes.ok) console.warn('Email notification failed:', mailRes.error)
+      })
     }
     invalidateCache(`calendar:${hall.id}:`)
     setConfirmOpen(false)

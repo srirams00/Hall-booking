@@ -8,6 +8,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import { supabase } from '../lib/supabase'
+import { sendBookingEmail } from '../lib/bookingEmail'
 import { invalidateCache } from '../lib/cache'
 import { useIsDesktop } from '../lib/useIsDesktop'
 import StatusBadge from '../components/StatusBadge'
@@ -134,26 +135,20 @@ export default function PrincipalDashboard() {
       setError(rpcError.message)
       return false
     }
-    setMessage(
+    const baseMsg =
       action === 'approve'
         ? 'Booking accepted.'
         : action === 'decline'
           ? 'Booking declined.'
           : 'Date change request sent to department for confirmation.'
-    )
-    supabase.functions
-      .invoke('send-booking-email', { body: { bookingId, kind: 'status_update' } })
-      .then(({ error: mailErr }) => {
-        if (mailErr) {
-          console.warn('Email notification failed:', mailErr.message)
-          setError(`Decision saved, but email notification failed: ${mailErr.message}`)
-        }
-      })
-      .catch((err) => {
-        console.warn('Email notification failed:', err)
-        setError(`Decision saved, but email notification failed: ${err?.message || 'Unknown error'}`)
-      })
     invalidateCache('calendar:')
+    const mailRes = await sendBookingEmail({ bookingId, kind: 'status_update' })
+    if (mailRes.ok) {
+      setMessage(`${baseMsg} Email notification sent to staff.`)
+    } else {
+      setMessage(baseMsg)
+      setError(`Booking updated, but the email notification could not be sent: ${mailRes.error}`)
+    }
     await loadAll()
     return true
   }
