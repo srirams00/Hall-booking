@@ -1,23 +1,31 @@
 import { useEffect, useState, useMemo, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Users, Snowflake, MagnifyingGlass, CalendarPlus } from '@phosphor-icons/react'
+import { Users, Snowflake, MagnifyingGlass, CalendarPlus, X } from '@phosphor-icons/react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { getCached, setCached } from '../lib/cache'
 import { getHallImage, getHallImageSrcSet } from '../utils/hallImages'
+import {
+  filterAndSortHalls,
+  getLargestHall,
+  parseMinCapacity,
+} from '../utils/hallSearchUtils'
 import { Button } from '../components/ui/button'
 import { Card, Badge, Input, Select, Alert, Skeleton } from '../components/ui/primitives'
 
 const BookingModal = lazy(() => import('../components/BookingModal'))
 
 export default function BrowseHalls() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlQuery = searchParams.get('q') || ''
+  const urlCapacity = searchParams.get('capacity') || ''
   const cachedHalls = getCached('halls:active', 5 * 60 * 1000)
   const [halls, setHalls] = useState(() => cachedHalls || [])
   const [loading, setLoading] = useState(isSupabaseConfigured && !cachedHalls)
   const [error, setError] = useState('')
-  const [query, setQuery] = useState(() => searchParams.get('q') || '')
+  const [query, setQuery] = useState(urlQuery)
+  const [capacityInput, setCapacityInput] = useState(urlCapacity)
   const [acFilter, setAcFilter] = useState('all')
-  const [sortBy, setSortBy] = useState('name')
+  const [sortBy, setSortBy] = useState(() => (parseMinCapacity(urlCapacity) !== null || parseMinCapacity(urlQuery) !== null ? 'best-fit' : 'name'))
   const [selectedHall, setSelectedHall] = useState(null)
   const [toast, setToast] = useState('')
 
@@ -43,21 +51,36 @@ export default function BrowseHalls() {
     return () => { active = false }
   }, [])
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const list = halls.filter((h) => {
-      const matchesQuery =
-        !q ||
-        h.name.toLowerCase().includes(q) ||
-        (h.description || '').toLowerCase().includes(q) ||
-        (h.amenities || []).some((a) => a.toLowerCase().includes(q))
-      const matchesAc = acFilter === 'all' || (acFilter === 'ac' ? h.has_ac : !h.has_ac)
-      return matchesQuery && matchesAc
-    })
-    return [...list].sort((a, b) =>
-      sortBy === 'capacity' ? b.capacity - a.capacity : a.name.localeCompare(b.name)
-    )
-  }, [halls, query, acFilter, sortBy])
+  const { halls: filtered, effectiveMinCapacity } = useMemo(
+    () => filterAndSortHalls(halls, { query, minCapacity: capacityInput, acFilter, sortBy }),
+    [halls, query, capacityInput, acFilter, sortBy]
+  )
+
+  const largestHall = useMemo(() => getLargestHall(halls), [halls])
+  const bestFitCapacity =
+    effectiveMinCapacity !== null && sortBy === 'best-fit' && filtered.length > 0
+      ? Number(filtered[0].capacity)
+      : null
+
+  const clearCapacityFilter = () => {
+    setCapacityInput('')
+    if (parseMinCapacity(query) !== null) setQuery('')
+    if (sortBy === 'best-fit') setSortBy('name')
+    if (searchParams.has('capacity') || parseMinCapacity(searchParams.get('q')) !== null) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('capacity')
+      if (parseMinCapacity(next.get('q')) !== null) next.delete('q')
+      setSearchParams(next, { replace: true })
+    }
+  }
+
+  const resetAllFilters = () => {
+    setQuery('')
+    setCapacityInput('')
+    setAcFilter('all')
+    setSortBy('name')
+    if (searchParams.toString()) setSearchParams({}, { replace: true })
+  }
 
   return (
     <div>
@@ -71,17 +94,50 @@ export default function BrowseHalls() {
             Compare capacities and amenities, check approved slots, and submit a booking request.
           </p>
 
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:max-w-md lg:max-w-lg xl:max-w-xl">
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative w-full sm:w-48">
+              <Users
+                size={17}
+                weight="bold"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#334E88]"
+              />
+              <Input
+                type="text"
+                inputMode="numeric"
+                aria-label="Minimum number of students"
+                value={capacityInput}
+                onChange={(e) => {
+                  const val = e.target.value
+                  const hadCapacity = parseMinCapacity(capacityInput) !== null
+                  const hasCapacity = parseMinCapacity(val) !== null
+                  setCapacityInput(val)
+                  if (!hadCapacity && hasCapacity) {
+                    setSortBy('best-fit')
+                  }
+                }}
+                placeholder="Students (e.g. 100)"
+                className="border-[#BFDBFE] pl-10 tabular-nums"
+              />
+            </div>
+            <div className="relative min-w-0 flex-1 sm:min-w-56 sm:max-w-md lg:max-w-lg">
               <MagnifyingGlass
                 size={17}
                 weight="bold"
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#334E88]"
               />
               <Input
+                aria-label="Search by hall name, amenity, or student count"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by hall name or amenity..."
+                onChange={(e) => {
+                  const val = e.target.value
+                  const hadInferred = parseMinCapacity(query) !== null
+                  const hasInferred = parseMinCapacity(val) !== null
+                  setQuery(val)
+                  if (!capacityInput && !hadInferred && hasInferred) {
+                    setSortBy('best-fit')
+                  }
+                }}
+                placeholder="Search hall name or amenity..."
                 className="border-[#BFDBFE] pl-10"
               />
             </div>
@@ -93,10 +149,30 @@ export default function BrowseHalls() {
               </Select>
               <Select aria-label="Sort halls" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="w-full sm:w-auto">
                 <option value="name">Sort: Name</option>
-                <option value="capacity">Sort: Capacity</option>
+                <option value="best-fit">Sort: Best Fit (Low → High)</option>
+                <option value="capacity">Sort: Capacity (High → Low)</option>
               </Select>
             </div>
           </div>
+
+          {effectiveMinCapacity !== null && !loading && (
+            <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF5FF] px-3.5 py-2 text-xs font-medium text-[#0B1F52] sm:text-sm">
+              <Users size={15} weight="bold" className="shrink-0 text-[#1A5BFA]" />
+              <span className="tabular-nums">
+                {filtered.length === 0
+                  ? `No halls fit ${effectiveMinCapacity.toLocaleString('en-IN')}+ students`
+                  : `Showing ${filtered.length} ${filtered.length === 1 ? 'hall' : 'halls'} suitable for ${effectiveMinCapacity.toLocaleString('en-IN')}+ students`}
+                {filtered.length > 0 && sortBy === 'best-fit' ? ' (sorted by best fit)' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={clearCapacityFilter}
+                className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-[#1A5BFA] transition hover:bg-white hover:text-[#1449D1]"
+              >
+                <X size={12} weight="bold" /> Clear
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -123,22 +199,30 @@ export default function BrowseHalls() {
           </div>
         ) : filtered.length === 0 ? (
           <Card className="p-8 text-center sm:p-10">
-            <p className="text-sm font-semibold text-[#0B1F52]">No halls match your filters.</p>
+            <p className="text-sm font-semibold text-[#0B1F52]">
+              {effectiveMinCapacity !== null
+                ? `No single hall can host ${effectiveMinCapacity.toLocaleString('en-IN')}+ students with the selected filters.`
+                : 'No halls match your filters.'}
+            </p>
+            {effectiveMinCapacity !== null && largestHall && (
+              <p className="mt-1.5 text-xs text-[#334E88] tabular-nums sm:text-sm">
+                Largest venue on campus is <span className="font-semibold text-[#0B1F52]">{largestHall.name}</span> ({Number(largestHall.capacity).toLocaleString('en-IN')} guests).
+              </p>
+            )}
             <Button
               variant="secondary"
               size="sm"
               className="mt-3"
-              onClick={() => {
-                setQuery('')
-                setAcFilter('all')
-              }}
+              onClick={resetAllFilters}
             >
               Reset filters
             </Button>
           </Card>
         ) : (
           <div className="fade-in grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 2xl:gap-6">
-            {filtered.map((hall, index) => (
+            {filtered.map((hall, index) => {
+              const isBestFit = bestFitCapacity !== null && Number(hall.capacity) === bestFitCapacity
+              return (
               <Card
                 key={hall.id}
                 className="group flex h-full flex-col overflow-hidden transition hover:border-[#1A5BFA]/50 hover:shadow-md"
@@ -165,9 +249,16 @@ export default function BrowseHalls() {
                       </Badge>
                     )}
                   </div>
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334E88] tabular-nums">
-                    <Users size={14} weight="bold" /> {hall.capacity} guests
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334E88] tabular-nums">
+                      <Users size={14} weight="bold" /> {Number(hall.capacity).toLocaleString('en-IN')} guests
+                    </p>
+                    {isBestFit && (
+                      <Badge className="bg-emerald-50 text-emerald-800 ring-emerald-200">
+                        Best fit
+                      </Badge>
+                    )}
+                  </div>
                   <p className="line-clamp-2 flex-1 text-sm text-[#334E88]">{hall.description}</p>
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {(hall.amenities || []).slice(0, 4).map((a) => (
@@ -191,7 +282,8 @@ export default function BrowseHalls() {
                   </Button>
                 </div>
               </Card>
-            ))}
+              )
+            })}
           </div>
         )}
       </section>

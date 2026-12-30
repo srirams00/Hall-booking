@@ -22,6 +22,11 @@ import {
   hasPendingBookingOnDate,
   toLocalDateString,
 } from './availabilityUtils.js'
+import {
+  filterAndSortHalls,
+  getLargestHall,
+  parseMinCapacity,
+} from './hallSearchUtils.js'
 
 test('resolveLoginEmail appends domain for short department IDs and preserves full emails', () => {
   assert.equal(resolveLoginEmail('CS'), 'cs@sjc-hall.local')
@@ -315,4 +320,52 @@ test('bookingToLetterDetails maps a booking row into permission letter details',
 
   assert.equal(bookingToLetterDetails({ event_title: 'Talk' }, 'Physics').departmentName, 'Physics')
   assert.equal(bookingToLetterDetails(null), null)
+})
+
+test('parseMinCapacity parses student counts and ignores hall names or invalid values', () => {
+  assert.equal(parseMinCapacity('100'), 100)
+  assert.equal(parseMinCapacity(' 1,000 '), 1000)
+  assert.equal(parseMinCapacity('100+'), 100)
+  assert.equal(parseMinCapacity('100 students'), 100)
+  assert.equal(parseMinCapacity('for 250 guests'), 250)
+  assert.equal(parseMinCapacity('0'), null)
+  assert.equal(parseMinCapacity('-50'), null)
+  assert.equal(parseMinCapacity(''), null)
+  assert.equal(parseMinCapacity('Jubilee Building'), null)
+  assert.equal(parseMinCapacity('MCA AV'), null)
+})
+
+test('filterAndSortHalls suggests halls with capacity >= target sorted best-fit first', () => {
+  const sampleHalls = [
+    { id: '1', name: 'Board Room', capacity: 60, has_ac: true, description: 'Meeting space', amenities: ['WiFi'] },
+    { id: '2', name: 'ComAV Auditorium', capacity: 150, has_ac: true, description: 'Seminar hall', amenities: ['Projector'] },
+    { id: '3', name: 'Jubilee Building', capacity: 500, has_ac: true, description: 'Grand hall', amenities: ['Projector'] },
+    { id: '4', name: 'Lawley Hall', capacity: 1000, has_ac: false, description: 'Open-air venue', amenities: ['Stage'] },
+    { id: '5', name: 'Toulouse Arena', capacity: 2000, has_ac: false, description: 'Outdoor arena', amenities: ['Open-Air'] },
+  ]
+
+  const byQuery = filterAndSortHalls(sampleHalls, { query: '100', sortBy: 'best-fit' })
+  assert.equal(byQuery.effectiveMinCapacity, 100)
+  assert.deepEqual(byQuery.halls.map((h) => h.name), [
+    'ComAV Auditorium',
+    'Jubilee Building',
+    'Lawley Hall',
+    'Toulouse Arena',
+  ])
+
+  const exactMatch = filterAndSortHalls(sampleHalls, { minCapacity: 500, acFilter: 'ac', sortBy: 'best-fit' })
+  assert.equal(exactMatch.effectiveMinCapacity, 500)
+  assert.deepEqual(exactMatch.halls.map((h) => h.name), ['Jubilee Building'])
+
+  const combined = filterAndSortHalls(sampleHalls, { query: 'Stage', minCapacity: '500', sortBy: 'capacity' })
+  assert.deepEqual(combined.halls.map((h) => h.name), ['Lawley Hall'])
+
+  const textSearch = filterAndSortHalls(sampleHalls, { query: 'Board', sortBy: 'name' })
+  assert.equal(textSearch.effectiveMinCapacity, null)
+  assert.deepEqual(textSearch.halls.map((h) => h.name), ['Board Room'])
+
+  const tooLarge = filterAndSortHalls(sampleHalls, { query: '5000', sortBy: 'best-fit' })
+  assert.equal(tooLarge.effectiveMinCapacity, 5000)
+  assert.equal(tooLarge.halls.length, 0)
+  assert.equal(getLargestHall(sampleHalls)?.name, 'Toulouse Arena')
 })
