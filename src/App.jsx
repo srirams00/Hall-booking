@@ -68,7 +68,7 @@ function AppShell() {
         </Suspense>
       </main>
       <footer className="w-full bg-[#1A5BFA] py-6 text-xs text-white">
-        <div className="fluid-container flex flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
+        <div className="fluid-container flex flex-col items-center gap-2 text-center">
           <p>© {new Date().getFullYear()} St. Joseph&apos;s College (Autonomous) — Hall Management System</p>
           <a
             href="https://relooptech.in"
@@ -76,7 +76,7 @@ function AppShell() {
             rel="noopener noreferrer"
             className="inline-block shrink-0 underline decoration-white/60 underline-offset-2 hover:decoration-white"
           >
-            Developed by Reloop Technologies
+            Developed by Information Technology
           </a>
         </div>
       </footer>

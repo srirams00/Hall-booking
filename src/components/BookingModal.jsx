@@ -156,7 +156,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
                   .from('bookings')
                   .select('event_date, start_time, end_time, status')
                   .eq('hall_id', hall.id)
-                  .eq('status', 'pending')
+                  .in('status', ['pending', 'awaiting_principal'])
                   .gte('event_date', monthRange.from)
                   .lte('event_date', monthRange.to)
               : Promise.resolve({ data: [], error: null }),
@@ -237,7 +237,9 @@ export default function BookingModal({ hall, onClose, onBooked }) {
     .filter((slot) => slot.event_date === date)
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
   const approvedSlotsForDate = slotsForDate.filter((slot) => slot.status === 'approved')
-  const pendingSlotsForDate = slotsForDate.filter((slot) => slot.status === 'pending')
+  const pendingSlotsForDate = slotsForDate.filter(
+    (slot) => slot.status === 'pending' || slot.status === 'awaiting_principal'
+  )
   const validTimeRange = isValidTimeRange(startTime, endTime)
   const conflict = validTimeRange
     ? approvedSlotsForDate.find((slot) =>
@@ -883,7 +885,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       open={confirmOpen}
       onClose={() => { if (!submitting) setConfirmOpen(false) }}
       title="Confirm booking request"
-      subtitle="Review the formal permission letter before sending it to the Hall Manager and Principal."
+      subtitle="Review the formal permission letter before sending it to the Hall Manager for review."
       maxWidth="max-w-2xl"
     >
       {(() => {
@@ -969,7 +971,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
       open={Boolean(submittedBooking)}
       onClose={onClose}
       title={submittedBooking?.status === 'approved' ? 'Booking confirmed' : 'Booking requested'}
-      subtitle={submittedBooking?.status === 'approved' ? 'This booking is approved and locked on the calendar.' : 'Your request has been sent to the Hall Manager and Principal.'}
+      subtitle={submittedBooking?.status === 'approved' ? 'This booking is approved and locked on the calendar.' : 'Your request has been sent to the Hall Manager for review.'}
       maxWidth="max-w-md"
     >
       {submittedBooking && (
@@ -980,7 +982,7 @@ export default function BookingModal({ hall, onClose, onBooked }) {
               <p className="font-semibold">
                 {submittedBooking.status === 'approved'
                   ? `Booking approved for ${submittedBooking.departmentName}.`
-                  : 'Your booking request has been sent to the Hall Manager and Principal.'}
+                  : 'Your booking request has been sent to the Hall Manager for review.'}
               </p>
               <p className="mt-1 text-xs text-emerald-800">
                 {isManager

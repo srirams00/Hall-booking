@@ -142,6 +142,18 @@ test('calendar marks approved and pending time ranges in their AM/PM session', (
   })
 })
 
+test('calendar treats requests awaiting Principal review as pending reservations', () => {
+  const slots = [
+    { event_date: '2026-12-21', start_time: '09:00:00', end_time: '10:00:00', status: 'awaiting_principal' },
+  ]
+
+  assert.deepEqual(getDateSessionAvailability(slots, '2026-12-21'), {
+    morning: 'pending',
+    afternoon: 'available',
+  })
+  assert.equal(hasPendingBookingOnDate(slots, '2026-12-21'), true)
+})
+
 test('getTodayIST handles IST midnight and year boundaries accurately', () => {
   // 2026-12-25 20:00 UTC is 2026-12-26 01:30 IST
   const utcEvening = new Date('2026-12-25T20:00:00.000Z')
@@ -266,6 +278,14 @@ test('getRecentDecisionLabel returns status-appropriate IST date labels', () => 
       created_at: '2026-12-27T03:00:00.000Z',
     }),
     'Updated 29 Dec 2026'
+  )
+  assert.equal(
+    getRecentDecisionLabel({
+      status: 'awaiting_principal',
+      decided_at: '2026-12-29T03:00:00.000Z',
+      created_at: '2026-12-27T03:00:00.000Z',
+    }),
+    'Forwarded to Principal 29 Dec 2026'
   )
   assert.equal(
     getRecentDecisionLabel({

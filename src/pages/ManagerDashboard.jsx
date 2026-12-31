@@ -5,7 +5,7 @@ import {
   Plus,
   PencilSimple,
   Trash,
-  Check,
+  PaperPlaneTilt,
   CalendarBlank,
   X,
   ClockCounterClockwise,
@@ -32,7 +32,15 @@ import { useIsDesktop } from '../lib/useIsDesktop'
 import { getHallImage } from '../utils/hallImages'
 
 const PAGE_SIZE = 25
-const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
+const EMPTY_COUNTS = {
+  total: 0,
+  pending: 0,
+  awaiting_principal: 0,
+  rescheduled: 0,
+  approved: 0,
+  declined: 0,
+  cancelled: 0,
+}
 
 const EMPTY_HALL = {
   name: '',
@@ -178,7 +186,14 @@ export default function ManagerDashboard() {
     setMessage('')
     setBusyId(bookingId)
     const previous = bookings
-    const nextStatus = action === 'approve' ? 'approved' : action === 'decline' ? 'declined' : 'rescheduled'
+    const nextStatus =
+      action === 'forward'
+        ? 'awaiting_principal'
+        : action === 'approve'
+          ? 'approved'
+          : action === 'decline'
+            ? 'declined'
+            : 'rescheduled'
     setBookings((list) =>
       list.map((b) =>
         b.id === bookingId
@@ -209,18 +224,24 @@ export default function ManagerDashboard() {
       return false
     }
     const baseMsg =
-      action === 'approve'
-        ? 'Booking accepted.'
-        : action === 'decline'
-          ? 'Booking declined.'
-          : 'Date change request sent to department for confirmation.'
+      action === 'forward'
+        ? 'Booking forwarded to the Principal.'
+        : action === 'approve'
+          ? 'Booking accepted.'
+          : action === 'decline'
+            ? 'Booking declined.'
+            : 'Date change request sent to department for confirmation.'
     invalidateCache('calendar:')
-    const mailRes = await sendBookingEmail({ bookingId, kind: 'status_update' })
-    if (mailRes.ok) {
-      setMessage(`${baseMsg} Email notification sent to staff.`)
-    } else {
+    if (action === 'forward') {
       setMessage(baseMsg)
-      setError(`Booking updated, but the email notification could not be sent: ${mailRes.error}`)
+    } else {
+      const mailRes = await sendBookingEmail({ bookingId, kind: 'status_update' })
+      if (mailRes.ok) {
+        setMessage(`${baseMsg} Email notification sent to staff.`)
+      } else {
+        setMessage(baseMsg)
+        setError(`Booking updated, but the email notification could not be sent: ${mailRes.error}`)
+      }
     }
     await loadAll()
     return true
@@ -372,7 +393,7 @@ export default function ManagerDashboard() {
               Manager Console
             </h1>
             <p className="mt-1 text-sm text-[#334E88]">
-              Accept, decline, or request date changes on department hall bookings.
+              Review department requests, forward them to the Principal, or request changes.
             </p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto">
@@ -412,7 +433,8 @@ export default function ManagerDashboard() {
       <section className="w-full border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
         <div className="fluid-container grid grid-cols-2 gap-3 py-4 sm:grid-cols-4">
           {[
-            { key: 'pending', label: 'Pending Review', value: counts.pending },
+            { key: 'pending', label: 'Manager Review', value: counts.pending },
+            { key: 'awaiting_principal', label: 'Awaiting Principal', value: counts.awaiting_principal },
             { key: 'rescheduled', label: 'Awaiting Dept Reply', value: counts.rescheduled },
             { key: 'approved', label: 'Approved', value: counts.approved },
             { key: 'declined', label: 'Declined', value: counts.declined },
@@ -457,7 +479,15 @@ export default function ManagerDashboard() {
           <>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap gap-2">
-                {['pending', 'rescheduled', 'approved', 'declined', 'cancelled', 'all'].map((st) => (
+                {[
+                  ['pending', 'Manager Review'],
+                  ['awaiting_principal', 'Awaiting Principal'],
+                  ['rescheduled', 'Awaiting Dept Reply'],
+                  ['approved', 'Approved'],
+                  ['declined', 'Declined'],
+                  ['cancelled', 'Cancelled'],
+                  ['all', 'All'],
+                ].map(([st, label]) => (
                   <button
                     key={st}
                     type="button"
@@ -469,7 +499,7 @@ export default function ManagerDashboard() {
                         : 'bg-white text-[#0B1F52] ring-1 ring-[#BFDBFE] hover:bg-[#EFF5FF]'
                     )}
                   >
-                    {st}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -521,10 +551,10 @@ export default function ManagerDashboard() {
                                 variant="success"
                                 size="sm"
                                 className="min-h-9"
-                                disabled={busyId === b.id || Boolean(conflict)}
-                                onClick={() => handleDecision(b.id, 'approve')}
+                                disabled={busyId === b.id}
+                                onClick={() => handleDecision(b.id, 'forward')}
                               >
-                                <Check size={14} weight="bold" /> Accept
+                                <PaperPlaneTilt size={14} weight="bold" /> Send to Principal
                               </Button>
                             )}
                             {(b.status === 'pending' || b.status === 'approved') && (
@@ -610,10 +640,10 @@ export default function ManagerDashboard() {
                                     <Button
                                       variant="success"
                                       size="sm"
-                                      disabled={busyId === b.id || Boolean(conflict)}
-                                      onClick={() => handleDecision(b.id, 'approve')}
+                                      disabled={busyId === b.id}
+                                      onClick={() => handleDecision(b.id, 'forward')}
                                     >
-                                      <Check size={14} weight="bold" /> Accept
+                                      <PaperPlaneTilt size={14} weight="bold" /> Send to Principal
                                     </Button>
                                   )}
                                   {(b.status === 'pending' || b.status === 'approved') && (

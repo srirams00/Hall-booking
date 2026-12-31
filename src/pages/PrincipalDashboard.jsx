@@ -27,7 +27,15 @@ import {
 import { getCurrentMonthIST, getMonthDateRange, getTodayIST } from '../utils/availabilityUtils'
 
 const PAGE_SIZE = 25
-const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
+const EMPTY_COUNTS = {
+  total: 0,
+  pending: 0,
+  awaiting_principal: 0,
+  rescheduled: 0,
+  approved: 0,
+  declined: 0,
+  cancelled: 0,
+}
 
 export default function PrincipalDashboard() {
   const isDesktop = useIsDesktop()
@@ -41,7 +49,7 @@ export default function PrincipalDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('awaiting_principal')
   const [hallFilter, setHallFilter] = useState('all')
   const [selectedBooking, setSelectedBooking] = useState(null)
   const [exporting, setExporting] = useState(false)
@@ -245,17 +253,30 @@ export default function PrincipalDashboard() {
       <section className="w-full border-b border-[#93C5FD]/60 bg-[#BFDBFE]">
         <div className="fluid-container grid grid-cols-2 gap-3 py-4 sm:grid-cols-4">
           {[
-            { label: 'Total Requests', value: stats.total },
-            { label: 'Pending Review', value: stats.pending },
-            { label: 'Approved', value: stats.approved },
-            { label: 'Declined', value: stats.declined },
+            { label: 'Total Requests', value: stats.total, status: 'all' },
+            { label: 'Awaiting Principal', value: stats.awaiting_principal, status: 'awaiting_principal' },
+            { label: 'Approved', value: stats.approved, status: 'approved' },
+            { label: 'Declined', value: stats.declined, status: 'declined' },
           ].map((c) => (
-            <div key={c.label} className="rounded-xl border border-white bg-white/95 px-4 py-3">
-              <p className="text-xs font-semibold text-[#334E88]">{c.label}</p>
-              <p className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
+            <Button
+              key={c.label}
+              variant="secondary"
+              aria-pressed={statusFilter === c.status}
+              onClick={() => {
+                setStatusFilter(c.status)
+                setPage(0)
+              }}
+              className={`min-h-20 w-full flex-col items-start justify-center border px-4 py-3 text-left font-normal ${
+                statusFilter === c.status
+                  ? 'border-[#1A5BFA] bg-white ring-2 ring-[#1A5BFA]/20 hover:bg-white'
+                  : 'border-white bg-white/95 hover:bg-white'
+              }`}
+            >
+              <span className="text-xs font-semibold text-[#334E88]">{c.label}</span>
+              <span className="fluid-kpi-value mt-0.5 font-[var(--font-display)] font-extrabold text-[#0B1F52] tabular-nums">
                 {c.value}
-              </p>
-            </div>
+              </span>
+            </Button>
           ))}
         </div>
       </section>
@@ -300,7 +321,7 @@ export default function PrincipalDashboard() {
               <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                 <Select aria-label="Filter bookings by status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0) }} className="w-full sm:w-auto">
                   <option value="all">All Statuses</option>
-                  <option value="pending">Pending</option>
+                  <option value="awaiting_principal">Awaiting Principal</option>
                   <option value="rescheduled">Rescheduled</option>
                   <option value="approved">Approved</option>
                   <option value="declined">Declined</option>
@@ -322,7 +343,7 @@ export default function PrincipalDashboard() {
                     {/* Mobile card layout */}
                     <div className="divide-y divide-[#BFDBFE]">
                       {filtered.map((b) => {
-                        const conflict = b.status === 'pending' ? findConflictingSlot(b, approvedSlots) : null
+                        const conflict = b.status === 'awaiting_principal' ? findConflictingSlot(b, approvedSlots) : null
                         return (
                           <div key={b.id} className="flex flex-col gap-3 p-4">
                             <div className="flex items-start justify-between gap-2">
@@ -348,7 +369,7 @@ export default function PrincipalDashboard() {
                               <span className="text-[#334E88]">{formatTime12h(b.start_time)} – {formatTime12h(b.end_time)}</span>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                              {b.status === 'pending' && (
+                              {b.status === 'awaiting_principal' && (
                                 <Button
                                   variant="success"
                                   size="sm"
@@ -359,7 +380,7 @@ export default function PrincipalDashboard() {
                                   <Check size={14} weight="bold" /> Accept
                                 </Button>
                               )}
-                              {(b.status === 'pending' || b.status === 'approved') && (
+                              {(b.status === 'awaiting_principal' || b.status === 'approved') && (
                                 <>
                                   <Button variant="accent" size="sm" className="min-h-9" disabled={busyId === b.id} onClick={() => openReschedule(b)}>
                                     <CalendarBlank size={14} weight="bold" /> Change Date
@@ -405,7 +426,7 @@ export default function PrincipalDashboard() {
                         </thead>
                         <tbody className="divide-y divide-[#EFF5FF]">
                           {filtered.map((b) => {
-                            const conflict = b.status === 'pending' ? findConflictingSlot(b, approvedSlots) : null
+                            const conflict = b.status === 'awaiting_principal' ? findConflictingSlot(b, approvedSlots) : null
                             return (
                               <tr key={b.id} className="hover:bg-[#F5F9FF]">
                                 <td className="px-4 py-3 font-mono text-xs text-[#334E88] tabular-nums">{b.booking_code}</td>
@@ -433,7 +454,7 @@ export default function PrincipalDashboard() {
                                 <td className="px-4 py-3"><StatusBadge status={b.status} /></td>
                                 <td className="px-4 py-3 text-right whitespace-nowrap">
                                   <div className="inline-flex items-center gap-1.5">
-                                    {b.status === 'pending' && (
+                                    {b.status === 'awaiting_principal' && (
                                       <Button
                                         variant="success"
                                         size="sm"
@@ -443,7 +464,7 @@ export default function PrincipalDashboard() {
                                         <Check size={14} weight="bold" /> Accept
                                       </Button>
                                     )}
-                                    {(b.status === 'pending' || b.status === 'approved') && (
+                                    {(b.status === 'awaiting_principal' || b.status === 'approved') && (
                                       <>
                                         <Button variant="accent" size="sm" disabled={busyId === b.id} onClick={() => openReschedule(b)}>
                                           <CalendarBlank size={14} weight="bold" /> Change Date

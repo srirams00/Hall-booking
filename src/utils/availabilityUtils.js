@@ -76,7 +76,11 @@ function sessionStatus(slots, sessionRange) {
   if (slots.some((slot) => slot.status === 'approved' && overlapsSession(slot, sessionRange))) {
     return 'approved'
   }
-  if (slots.some((slot) => slot.status === 'pending' && overlapsSession(slot, sessionRange))) {
+  if (slots.some(
+    (slot) =>
+      (slot.status === 'pending' || slot.status === 'awaiting_principal') &&
+      overlapsSession(slot, sessionRange)
+  )) {
     return 'pending'
   }
   return 'available'
@@ -91,5 +95,9 @@ export function getDateSessionAvailability(slots, dateString) {
 }
 
 export function hasPendingBookingOnDate(slots, dateString) {
-  return slots.some((slot) => slot.event_date === dateString && slot.status === 'pending')
+  return slots.some(
+    (slot) =>
+      slot.event_date === dateString &&
+      (slot.status === 'pending' || slot.status === 'awaiting_principal')
+  )
 }

@@ -11,6 +11,9 @@ let previousBodyPaddingRight = ''
 let previousRootInert = false
 
 function useModalLock(open, panelRef, onClose) {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
     if (!open) return
 
@@ -43,9 +46,9 @@ function useModalLock(open, panelRef, onClose) {
     panel?.focus({ preventScroll: true })
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && onClose && modalStack[modalStack.length - 1] === panel) {
+      if (event.key === 'Escape' && onCloseRef.current && modalStack[modalStack.length - 1] === panel) {
         event.stopPropagation()
-        onClose()
+        onCloseRef.current()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -65,7 +68,7 @@ function useModalLock(open, panelRef, onClose) {
       }
       previouslyFocused?.focus({ preventScroll: true })
     }
-  }, [open, panelRef, onClose])
+  }, [open, panelRef])
 }
 
 export function Dialog({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', children }) {

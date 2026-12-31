@@ -91,7 +91,9 @@ export default function AuditDrawer({ booking, onClose, onDownloadPdf, downloadi
                 {events.map((ev) => (
                   <li key={ev.id} className="relative flex flex-col gap-0.5">
                     <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-[#1A5BFA]" />
-                    <p className="text-sm font-bold capitalize text-[#0B1F52]">{ev.action}</p>
+                    <p className="text-sm font-bold capitalize text-[#0B1F52]">
+                      {ev.action === 'forwarded' ? 'Forwarded to Principal' : ev.action}
+                    </p>
                     {ev.note && <p className="text-sm text-[#334E88]">{ev.note}</p>}
                     {(ev.action === 'rescheduled' || ev.action === 'resubmitted') && ev.metadata?.previous_date && (
                       <p className="text-xs font-medium text-[#1A5BFA] tabular-nums">

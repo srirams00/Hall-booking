@@ -26,12 +26,21 @@ const PAGE_SIZE = 25
 const BOOKING_SELECT =
   'id, booking_code, hall_id, department_id, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, created_at, updated_at, decided_at, hall:halls(id, name, capacity), department:departments(id, code, name)'
 
-const EMPTY_COUNTS = { total: 0, pending: 0, rescheduled: 0, approved: 0, declined: 0, cancelled: 0 }
+const EMPTY_COUNTS = {
+  total: 0,
+  pending: 0,
+  awaiting_principal: 0,
+  rescheduled: 0,
+  approved: 0,
+  declined: 0,
+  cancelled: 0,
+}
 
 const DEPT_STATUS_FILTERS = [
   ['all', 'All', 'total'],
   ['approved', 'Approved', 'approved'],
-  ['pending', 'Pending', 'pending'],
+  ['pending', 'Manager Review', 'pending'],
+  ['awaiting_principal', 'Awaiting Principal', 'awaiting_principal'],
   ['rescheduled', 'Action Needed', 'rescheduled'],
   ['declined', 'Declined', 'declined'],
   ['cancelled', 'Cancelled', 'cancelled'],
@@ -281,7 +290,7 @@ export default function DepartmentDashboard() {
             <p>
               <strong>Action needed:</strong> The Manager requested a date/time change on{' '}
               <strong>{counts.rescheduled}</strong> booking(s). Review the note and click{' '}
-              <strong>Edit &amp; Resubmit</strong> to send it back for final approval.
+              <strong>Edit &amp; Resubmit</strong> to send it back to the Hall Manager for review.
             </p>
             {statusFilter !== 'rescheduled' && (
               <Button
@@ -416,7 +425,7 @@ export default function DepartmentDashboard() {
                         <ClockCounterClockwise size={14} weight="bold" />
                         History
                       </Button>
-                      {(b.status === 'pending' || b.status === 'rescheduled') && (
+                      {(b.status === 'pending' || b.status === 'awaiting_principal' || b.status === 'rescheduled') && (
                         <Button variant="ghost" size="sm" className="min-h-9 text-rose-700 hover:bg-rose-50" onClick={() => handleCancel(b.id)}>
                           <XCircle size={14} weight="bold" />
                           Cancel
@@ -480,7 +489,7 @@ export default function DepartmentDashboard() {
                               <ClockCounterClockwise size={14} weight="bold" />
                               History
                             </Button>
-                            {(b.status === 'pending' || b.status === 'rescheduled') && (
+                            {(b.status === 'pending' || b.status === 'awaiting_principal' || b.status === 'rescheduled') && (
                               <Button variant="ghost" size="sm" className="text-rose-700 hover:bg-rose-50" onClick={() => handleCancel(b.id)}>
                                 <XCircle size={14} weight="bold" />
                                 Cancel

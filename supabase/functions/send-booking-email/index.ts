@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
   const { data: booking, error: fetchErr } = await adminClient
     .from("bookings")
     .select(
-      "id, booking_code, created_by, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, decided_at, hall:halls(name), department:departments(name)"
+      "id, booking_code, created_by, event_date, start_time, end_time, event_title, expected_audience, contact_name, faculty_id, contact_email, contact_phone, status, manager_note, decided_by, decided_at, hall:halls(name), department:departments(name)"
     )
     .eq("id", bookingId)
     .single();
@@ -109,6 +109,17 @@ Deno.serve(async (req: Request) => {
   const isAdmin = callerProfile?.role === "manager" || callerProfile?.role === "principal";
   if (kind === "status_update" ? !isAdmin : !isOwner && !isAdmin) {
     return json({ error: "Forbidden." }, 403);
+  }
+  if (kind === "status_update") {
+    if (
+      booking.decided_by !== userData.user.id ||
+      !["approved", "declined", "rescheduled"].includes(String(booking.status))
+    ) {
+      return json({ error: "There is no eligible booking decision to notify." }, 409);
+    }
+    if (booking.status === "approved" && callerProfile?.role !== "principal") {
+      return json({ error: "Only the Principal can send an approval notification." }, 403);
+    }
   }
 
   const facultyEmail = String(booking.contact_email || "").trim().toLowerCase();
@@ -135,7 +146,7 @@ Deno.serve(async (req: Request) => {
 
   if (kind === "status_update") {
     const statusLabels: Record<string, string> = {
-      approved: "Approved",
+      approved: "Approved by Principal",
       declined: "Declined",
       rescheduled: "Date Change Requested",
       pending: "Pending Review",
@@ -207,9 +218,13 @@ ${noteBlock}
 </body>
 </html>`;
   } else {
-    subject = `Booking Request Submitted: ${booking.event_title} (${booking.booking_code})`;
+    const managerApprovedOnCreation = booking.status === "approved";
+    const submissionMessage = managerApprovedOnCreation
+      ? `Your booking for the Department of ${departmentName} has been confirmed by the Hall Manager.`
+      : `Your hall booking request from the Department of ${departmentName} has been sent to the Hall Manager for review.`;
+    subject = `${managerApprovedOnCreation ? "Booking Confirmed" : "Booking Request Submitted"}: ${booking.event_title} (${booking.booking_code})`;
     text = [
-      `Your hall booking request from the Department of ${departmentName} has been sent to the Principal for review.`,
+      submissionMessage,
       "",
       `Booking ID: ${booking.booking_code}`,
       `Venue / Hall: ${hallName}`,
@@ -227,7 +242,7 @@ ${noteBlock}
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background-color:#F4F7FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0B1F52;">
-<div style="display:none;font-size:1px;color:#F4F7FB;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">Your hall booking request from the Department of ${escapeHtml(departmentName)} has been sent to the Principal for review.</div>
+<div style="display:none;font-size:1px;color:#F4F7FB;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">${escapeHtml(submissionMessage)}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F4F7FB;padding:28px 12px;">
 <tr><td align="center">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;background-color:#FFFFFF;border:1px solid #BFDBFE;border-radius:12px;overflow:hidden;">
@@ -236,8 +251,8 @@ ${noteBlock}
 <p style="margin:4px 0 0 0;font-size:13px;line-height:1.4;color:#FFFFFF;">Hall Management System &middot; Tiruchirappalli</p>
 </td></tr>
 <tr><td style="padding:30px 28px 18px 28px;">
-<h1 style="margin:0;font-size:20px;line-height:1.3;font-weight:700;color:#0B1F52;">Booking Request Submitted</h1>
-<p style="margin:12px 0 0 0;font-size:15px;line-height:1.6;color:#334E88;">Your hall booking request from the <strong style="color:#0B1F52;">Department of ${escapeHtml(departmentName)}</strong> has been sent to the Principal for review.</p>
+<h1 style="margin:0;font-size:20px;line-height:1.3;font-weight:700;color:#0B1F52;">${managerApprovedOnCreation ? "Booking Confirmed" : "Booking Request Submitted"}</h1>
+<p style="margin:12px 0 0 0;font-size:15px;line-height:1.6;color:#334E88;">${escapeHtml(submissionMessage)}</p>
 </td></tr>
 <tr><td style="padding:0 28px 10px 28px;">
 <p style="margin:0 0 10px 0;font-size:13px;font-weight:700;color:#0B1F52;">Booking reference</p>
@@ -256,7 +271,7 @@ ${noteBlock}
 <a href="${escapeHtml(portalUrl)}" style="display:inline-block;background-color:#1A5BFA;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">View My Bookings</a>
 </td></tr>
 <tr><td style="background-color:#EFF5FF;border-top:1px solid #BFDBFE;padding:18px 28px;font-size:12px;line-height:1.55;color:#334E88;">
-<p style="margin:0;">This confirmation was sent to <strong>${escapeHtml(facultyEmail)}</strong> regarding booking <strong>${escapeHtml(booking.booking_code)}</strong>. Reply to this email if you need help from the Hall Manager office.</p>
+<p style="margin:0;">This notification was sent to <strong>${escapeHtml(facultyEmail)}</strong> regarding booking <strong>${escapeHtml(booking.booking_code)}</strong>. Reply to this email if you need help from the Hall Manager office.</p>
 </td></tr>
 </table>
 </td></tr>

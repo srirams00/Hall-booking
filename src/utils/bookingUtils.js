@@ -1,5 +1,6 @@
 export const BOOKING_STATUS = {
   pending: 'pending',
+  awaitingPrincipal: 'awaiting_principal',
   approved: 'approved',
   declined: 'declined',
   rescheduled: 'rescheduled',
@@ -7,7 +8,8 @@ export const BOOKING_STATUS = {
 }
 
 export const STATUS_META = {
-  pending: { label: 'Pending Review', className: 'bg-amber-50 text-amber-900 ring-amber-200' },
+  pending: { label: 'Manager Review', className: 'bg-amber-50 text-amber-900 ring-amber-200' },
+  awaiting_principal: { label: 'Awaiting Principal', className: 'bg-sky-50 text-sky-900 ring-sky-200' },
   approved: { label: 'Approved', className: 'bg-emerald-50 text-emerald-900 ring-emerald-200' },
   declined: { label: 'Declined', className: 'bg-rose-50 text-rose-900 ring-rose-200' },
   rescheduled: { label: 'Action Needed', className: 'bg-[#BFDBFE] text-[#0B1F52] ring-[#93C5FD]' },
@@ -96,6 +98,9 @@ export function getRecentDecisionLabel(booking) {
   }
   if (booking.status === BOOKING_STATUS.rescheduled && booking.decided_at) {
     return `Updated ${formatDateIST(booking.decided_at)}`
+  }
+  if (booking.status === BOOKING_STATUS.awaitingPrincipal && booking.decided_at) {
+    return `Forwarded to Principal ${formatDateIST(booking.decided_at)}`
   }
   if (booking.created_at) {
     return `Requested ${formatDateIST(booking.created_at)}`
