@@ -161,7 +161,7 @@ export default function Home() {
                   />
                   <input
                     type="text"
-                    inputMode="numeric"
+                    inputMode="search"
                     role="combobox"
                     aria-autocomplete="list"
                     aria-expanded={isOpen}
@@ -202,7 +202,7 @@ export default function Home() {
                   id="home-hall-suggestions"
                   role="listbox"
                   aria-label="Suggested halls"
-                  className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-[#BFDBFE] bg-white shadow-xl"
+                  className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-[#BFDBFE] bg-white shadow-xl"
                 >
                   {!trimmedSearch ? (
                     <div className="p-3.5 sm:p-4">
@@ -273,7 +273,7 @@ export default function Home() {
                           <span className="shrink-0 text-[#334E88]">Best fit first</span>
                         )}
                       </div>
-                      <ul className="max-h-72 divide-y divide-[#EFF5FF] overflow-y-auto">
+                      <ul className="max-h-60 divide-y divide-[#EFF5FF] overflow-y-auto">
                         {suggestions.map((hall) => {
                           const isBestFit = bestFitCapacity !== null && Number(hall.capacity) === bestFitCapacity
                           return (

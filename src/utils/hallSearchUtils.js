@@ -30,14 +30,23 @@ export function filterAndSortHalls(
   const effectiveMinCapacity = explicitMin ?? inferredMin
   const textQuery = inferredMin === null ? String(query || '').trim().toLowerCase() : ''
 
+  const getTextRank = (hall) => {
+    const name = String(hall.name || '').toLowerCase()
+    if (name.startsWith(textQuery)) return 0
+    if (name.includes(textQuery)) return 1
+    if ((hall.amenities || []).some((amenity) => String(amenity).toLowerCase().includes(textQuery))) return 2
+    if (String(hall.description || '').toLowerCase().includes(textQuery)) return 3
+    return 4
+  }
+
   const matched = list.filter((hall) => {
     const matchesCapacity =
       effectiveMinCapacity === null || Number(hall.capacity || 0) >= effectiveMinCapacity
     const matchesQuery =
       !textQuery ||
-      String(hall.name || '').toLowerCase().includes(textQuery) ||
-      String(hall.description || '').toLowerCase().includes(textQuery) ||
-      (hall.amenities || []).some((amenity) => String(amenity).toLowerCase().includes(textQuery))
+      (textQuery.length === 1
+        ? String(hall.name || '').toLowerCase().includes(textQuery)
+        : getTextRank(hall) < 4)
     const matchesAc =
       acFilter === 'all' || (acFilter === 'ac' ? Boolean(hall.has_ac) : !hall.has_ac)
 
@@ -57,6 +66,10 @@ export function filterAndSortHalls(
     }
     if (effectiveSort === 'capacity-desc') {
       return Number(b.capacity || 0) - Number(a.capacity || 0) || String(a.name || '').localeCompare(String(b.name || ''))
+    }
+    if (textQuery) {
+      const rankDiff = getTextRank(a) - getTextRank(b)
+      if (rankDiff !== 0) return rankDiff
     }
     return String(a.name || '').localeCompare(String(b.name || ''))
   })

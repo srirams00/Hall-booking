@@ -389,3 +389,20 @@ test('filterAndSortHalls suggests halls with capacity >= target sorted best-fit 
   assert.equal(tooLarge.halls.length, 0)
   assert.equal(getLargestHall(sampleHalls)?.name, 'Toulouse Arena')
 })
+
+test('filterAndSortHalls matches only hall names for 1-char queries and ranks name matches first', () => {
+  const sampleHalls = [
+    { id: '1', name: 'Balam', capacity: 200, has_ac: true, description: 'Well-equipped hall', amenities: ['Projector'] },
+    { id: '2', name: 'ComAV Auditorium', capacity: 150, has_ac: true, description: 'Seminar hall with stage', amenities: ['Projector'] },
+    { id: '3', name: 'Jubilee Building', capacity: 500, has_ac: true, description: 'Grand hall', amenities: ['Projector'] },
+    { id: '4', name: 'Stage Hall', capacity: 300, has_ac: true, description: 'Auditorium', amenities: ['Sound'] },
+  ]
+
+  // Single character "j" must match Jubilee Building only, not halls with "Projector".
+  const singleChar = filterAndSortHalls(sampleHalls, { query: 'j', sortBy: 'name' })
+  assert.deepEqual(singleChar.halls.map((h) => h.name), ['Jubilee Building'])
+
+  // Multi-character "stage" ranks name match above description match.
+  const multiChar = filterAndSortHalls(sampleHalls, { query: 'stage', sortBy: 'name' })
+  assert.deepEqual(multiChar.halls.map((h) => h.name), ['Stage Hall', 'ComAV Auditorium'])
+})
