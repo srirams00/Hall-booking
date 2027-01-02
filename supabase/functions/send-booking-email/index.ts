@@ -1,17 +1,26 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
-  "Access-Control-Expose-Headers": "x-request-id",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+function buildCorsHeaders(req: Request) {
+  const allowedRaw = Deno.env.get("ALLOWED_ORIGINS")?.trim();
+  let allowOrigin = "*";
+  if (allowedRaw) {
+    const allowed = allowedRaw.split(",").map((s) => s.trim()).filter(Boolean);
+    const reqOrigin = req.headers.get("origin")?.trim() || "";
+    allowOrigin = allowed.includes(reqOrigin) ? reqOrigin : allowed[0] || "*";
+  }
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
+    "Access-Control-Expose-Headers": "x-request-id",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
 
 const DEFAULT_REPLY_TO = "silvest43n85@gmail.com";
 const DEFAULT_FROM = "SJC Hall Booking <onboarding@resend.dev>";
 
-function makeResponder(requestId: string, startedAt: number) {
+function makeResponder(requestId: string, startedAt: number, corsHeaders: Record<string, string>) {
   const log = (
     level: "info" | "warn" | "error",
     event: string,
@@ -69,9 +78,10 @@ function formatTime12h(timeStr: string): string {
 }
 
 Deno.serve(async (req: Request) => {
+  const corsHeaders = buildCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const requestId = req.headers.get("x-request-id")?.trim() || crypto.randomUUID();
-  const { log, json } = makeResponder(requestId, Date.now());
+  const { log, json } = makeResponder(requestId, Date.now(), corsHeaders);
 
   if (req.method !== "POST") {
     log("warn", "email_request_rejected", { reason: "method_not_allowed", status: 405 });
