@@ -1,5 +1,5 @@
 {
-  "name": "sjc-hall-management",
+  "name": "hall-booking",
   "compatibility_date": "2026-12-31",
   "assets": {
     "directory": "./dist",
