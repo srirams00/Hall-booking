@@ -16,7 +16,7 @@ import {
   parseMinCapacity,
 } from '../utils/hallSearchUtils'
 import { Button } from '../components/ui/button'
-import arenaImg from '../assets/arena.jpg'
+import arenaImg from '../assets/arena.webp'
 import jubileeImg from '../assets/halls/jubilee.webp'
 import jubilee480 from '../assets/halls/jubilee-480.webp'
 import sailImg from '../assets/halls/sail.webp'

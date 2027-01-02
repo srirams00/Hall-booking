@@ -3,18 +3,40 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
+  "Access-Control-Expose-Headers": "x-request-id",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 const DEFAULT_REPLY_TO = "silvest43n85@gmail.com";
 const DEFAULT_FROM = "SJC Hall Booking <onboarding@resend.dev>";
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+function makeResponder(requestId: string, startedAt: number) {
+  const log = (
+    level: "info" | "warn" | "error",
+    event: string,
+    fields: Record<string, unknown> = {}
+  ) => {
+    console[level](
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level,
+        fn: "send-booking-email",
+        requestId,
+        event,
+        durationMs: Date.now() - startedAt,
+        ...fields,
+      })
+    );
+  };
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json", "x-request-id": requestId },
+    });
+
+  return { log, json };
 }
 
 function escapeHtml(value: unknown): string {
@@ -48,10 +70,19 @@ function formatTime12h(timeStr: string): string {
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  const requestId = req.headers.get("x-request-id")?.trim() || crypto.randomUUID();
+  const { log, json } = makeResponder(requestId, Date.now());
+
+  if (req.method !== "POST") {
+    log("warn", "email_request_rejected", { reason: "method_not_allowed", status: 405 });
+    return json({ error: "Method not allowed." }, 405);
+  }
 
   const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Missing Authorization header." }, 401);
+  if (!authHeader) {
+    log("warn", "email_request_rejected", { reason: "missing_auth", status: 401 });
+    return json({ error: "Missing Authorization header." }, 401);
+  }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -59,6 +90,7 @@ Deno.serve(async (req: Request) => {
   const resendApiKey = Deno.env.get("RESEND_API_KEY")?.trim();
 
   if (!resendApiKey) {
+    log("error", "email_request_rejected", { reason: "missing_resend_api_key", status: 503 });
     return json({ error: "RESEND_API_KEY is not configured in Supabase Secrets." }, 503);
   }
 
@@ -68,19 +100,27 @@ Deno.serve(async (req: Request) => {
   const adminClient = createClient(supabaseUrl, serviceKey);
 
   const { data: userData, error: userErr } = await callerClient.auth.getUser();
-  if (userErr || !userData?.user) return json({ error: "Unauthorized." }, 401);
+  if (userErr || !userData?.user) {
+    log("warn", "email_request_rejected", { reason: "unauthorized", status: 401 });
+    return json({ error: "Unauthorized." }, 401);
+  }
 
   let payload: Record<string, unknown>;
   try {
     payload = await req.json();
   } catch {
+    log("warn", "email_request_rejected", { reason: "invalid_json", status: 400 });
     return json({ error: "Invalid JSON body." }, 400);
   }
 
   const bookingId = String(payload.bookingId || "").trim();
   const kind = String(payload.kind || "submitted").trim();
-  if (!bookingId) return json({ error: "bookingId is required." }, 400);
+  if (!bookingId) {
+    log("warn", "email_request_rejected", { reason: "missing_booking_id", kind, status: 400 });
+    return json({ error: "bookingId is required." }, 400);
+  }
   if (kind !== "submitted" && kind !== "status_update") {
+    log("warn", "email_request_rejected", { reason: "invalid_kind", bookingId, kind, status: 400 });
     return json({ error: "Invalid email kind." }, 400);
   }
 
@@ -92,7 +132,10 @@ Deno.serve(async (req: Request) => {
     .eq("id", bookingId)
     .single();
 
-  if (fetchErr || !booking) return json({ error: "Booking not found." }, 404);
+  if (fetchErr || !booking) {
+    log("warn", "email_request_rejected", { reason: "booking_not_found", bookingId, kind, status: 404 });
+    return json({ error: "Booking not found." }, 404);
+  }
 
   const { data: callerProfile, error: profileErr } = await adminClient
     .from("profiles")
@@ -101,13 +144,14 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
 
   if (profileErr) {
-    console.error("Failed to load caller profile:", profileErr.message);
+    log("error", "email_request_failed", { stage: "load_caller_profile", bookingId, kind, errorCode: profileErr.code, status: 500 });
     return json({ error: "Unable to verify sender permissions." }, 500);
   }
 
   const isOwner = booking.created_by === userData.user.id;
   const isAdmin = callerProfile?.role === "manager" || callerProfile?.role === "principal";
   if (kind === "status_update" ? !isAdmin : !isOwner && !isAdmin) {
+    log("warn", "email_request_rejected", { reason: "forbidden", bookingId, kind, status: 403 });
     return json({ error: "Forbidden." }, 403);
   }
   if (kind === "status_update") {
@@ -115,15 +159,18 @@ Deno.serve(async (req: Request) => {
       booking.decided_by !== userData.user.id ||
       !["approved", "declined", "rescheduled"].includes(String(booking.status))
     ) {
+      log("warn", "email_request_rejected", { reason: "ineligible_decision", bookingId, kind, bookingStatus: booking.status, status: 409 });
       return json({ error: "There is no eligible booking decision to notify." }, 409);
     }
     if (booking.status === "approved" && callerProfile?.role !== "principal") {
+      log("warn", "email_request_rejected", { reason: "principal_required", bookingId, kind, status: 403 });
       return json({ error: "Only the Principal can send an approval notification." }, 403);
     }
   }
 
   const facultyEmail = String(booking.contact_email || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(facultyEmail)) {
+    log("warn", "email_request_rejected", { reason: "invalid_recipient_email", bookingId, kind, status: 400 });
     return json({ error: "Booking has no valid faculty email address." }, 400);
   }
 
@@ -285,6 +332,7 @@ ${noteBlock}
       ? `booking-status/${booking.id}/${booking.status}/${booking.decided_at || "manual"}`
       : `booking-submitted/${booking.id}`;
 
+  const providerStartedAt = Date.now();
   const resendRes = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -301,12 +349,32 @@ ${noteBlock}
       text,
     }),
   });
+  const providerDurationMs = Date.now() - providerStartedAt;
 
   const resendData = await resendRes.json().catch(() => ({}));
   if (!resendRes.ok) {
-    console.error("Resend error:", resendRes.status, resendData);
+    log("error", "email_provider_failed", {
+      provider: "resend",
+      bookingId: booking.id,
+      bookingCode: booking.booking_code,
+      kind,
+      providerStatus: resendRes.status,
+      providerDurationMs,
+      errorName: typeof resendData?.name === "string" ? resendData.name : undefined,
+      status: 502,
+    });
     return json({ error: resendData?.message || "Failed to send email via Resend." }, 502);
   }
 
+  log("info", "email_sent", {
+    provider: "resend",
+    bookingId: booking.id,
+    bookingCode: booking.booking_code,
+    kind,
+    providerStatus: resendRes.status,
+    providerDurationMs,
+    messageId: resendData?.id,
+    status: 200,
+  });
   return json({ sent: true, id: resendData?.id, recipient: facultyEmail });
 });

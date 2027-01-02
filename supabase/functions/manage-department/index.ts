@@ -3,23 +3,54 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-id",
+  "Access-Control-Expose-Headers": "x-request-id",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+function makeResponder(requestId: string, startedAt: number) {
+  const log = (
+    level: "info" | "warn" | "error",
+    event: string,
+    fields: Record<string, unknown> = {}
+  ) => {
+    console[level](
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level,
+        fn: "manage-department",
+        requestId,
+        event,
+        durationMs: Date.now() - startedAt,
+        ...fields,
+      })
+    );
+  };
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json", "x-request-id": requestId },
+    });
+
+  return { log, json };
 }
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  const requestId = req.headers.get("x-request-id")?.trim() || crypto.randomUUID();
+  const { log, json } = makeResponder(requestId, Date.now());
+
+  if (req.method !== "POST") {
+    log("warn", "department_request_rejected", { reason: "method_not_allowed", status: 405 });
+    return json({ error: "Method not allowed." }, 405);
+  }
 
   const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Missing Authorization header." }, 401);
+  if (!authHeader) {
+    log("warn", "department_request_rejected", { reason: "missing_auth", status: 401 });
+    return json({ error: "Missing Authorization header." }, 401);
+  }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -31,7 +62,10 @@ Deno.serve(async (req: Request) => {
   const adminClient = createClient(supabaseUrl, serviceKey);
 
   const { data: userData, error: userErr } = await callerClient.auth.getUser();
-  if (userErr || !userData?.user) return json({ error: "Unauthorized." }, 401);
+  if (userErr || !userData?.user) {
+    log("warn", "department_request_rejected", { reason: "unauthorized", status: 401 });
+    return json({ error: "Unauthorized." }, 401);
+  }
 
   const { data: callerProfile } = await adminClient
     .from("profiles")
@@ -40,6 +74,7 @@ Deno.serve(async (req: Request) => {
     .single();
 
   if (callerProfile?.role !== "manager") {
+    log("warn", "department_request_rejected", { reason: "forbidden", status: 403 });
     return json({ error: "Only the Manager can manage departments." }, 403);
   }
 
@@ -47,6 +82,7 @@ Deno.serve(async (req: Request) => {
   try {
     payload = await req.json();
   } catch {
+    log("warn", "department_request_rejected", { reason: "invalid_json", status: 400 });
     return json({ error: "Invalid JSON body." }, 400);
   }
 
@@ -59,13 +95,19 @@ Deno.serve(async (req: Request) => {
 
   if (action === "create") {
     if (!code || !/^[A-Z0-9_-]{2,12}$/.test(code)) {
+      log("warn", "department_action_rejected", { action, reason: "invalid_code", status: 400 });
       return json({ error: "ID Code must be 2–12 letters, numbers, hyphens, or underscores." }, 400);
     }
-    if (!name) return json({ error: "Department name is required." }, 400);
+    if (!name) {
+      log("warn", "department_action_rejected", { action, reason: "missing_name", status: 400 });
+      return json({ error: "Department name is required." }, 400);
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      log("warn", "department_action_rejected", { action, reason: "invalid_email", status: 400 });
       return json({ error: "Enter a valid email address." }, 400);
     }
     if (password.length < 8) {
+      log("warn", "department_action_rejected", { action, reason: "weak_password", status: 400 });
       return json({ error: "Password must be at least 8 characters." }, 400);
     }
 
@@ -74,7 +116,10 @@ Deno.serve(async (req: Request) => {
       .insert({ code, name })
       .select()
       .single();
-    if (deptErr) return json({ error: deptErr.message }, 400);
+    if (deptErr) {
+      log("error", "department_action_failed", { action, stage: "insert_department", errorCode: deptErr.code, status: 400 });
+      return json({ error: deptErr.message }, 400);
+    }
 
     const { data: authRes, error: authErr } = await adminClient.auth.admin.createUser({
       email,
@@ -84,6 +129,7 @@ Deno.serve(async (req: Request) => {
     });
     if (authErr || !authRes?.user) {
       await adminClient.from("departments").delete().eq("id", dept.id);
+      log("error", "department_action_failed", { action, stage: "create_auth_user", departmentId: dept.id, errorCode: authErr?.code, status: 400 });
       return json({ error: authErr?.message || "Failed to create login account." }, 400);
     }
 
@@ -97,22 +143,33 @@ Deno.serve(async (req: Request) => {
     if (profErr) {
       await adminClient.auth.admin.deleteUser(authRes.user.id);
       await adminClient.from("departments").delete().eq("id", dept.id);
+      log("error", "department_action_failed", { action, stage: "insert_profile", departmentId: dept.id, errorCode: profErr.code, status: 400 });
       return json({ error: profErr.message }, 400);
     }
 
+    log("info", "department_action_succeeded", { action, departmentId: dept.id, code, status: 200 });
     return json({ department: dept, email });
   }
 
   if (action === "update") {
-    if (!id) return json({ error: "Department ID is required." }, 400);
+    if (!id) {
+      log("warn", "department_action_rejected", { action, reason: "missing_id", status: 400 });
+      return json({ error: "Department ID is required." }, 400);
+    }
     if (!code || !/^[A-Z0-9_-]{2,12}$/.test(code)) {
+      log("warn", "department_action_rejected", { action, departmentId: id, reason: "invalid_code", status: 400 });
       return json({ error: "ID Code must be 2–12 letters, numbers, hyphens, or underscores." }, 400);
     }
-    if (!name) return json({ error: "Department name is required." }, 400);
+    if (!name) {
+      log("warn", "department_action_rejected", { action, departmentId: id, reason: "missing_name", status: 400 });
+      return json({ error: "Department name is required." }, 400);
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      log("warn", "department_action_rejected", { action, departmentId: id, reason: "invalid_email", status: 400 });
       return json({ error: "Enter a valid email address." }, 400);
     }
     if (password && password.length < 8) {
+      log("warn", "department_action_rejected", { action, departmentId: id, reason: "weak_password", status: 400 });
       return json({ error: "New password must be at least 8 characters." }, 400);
     }
 
@@ -122,7 +179,10 @@ Deno.serve(async (req: Request) => {
       .eq("id", id)
       .select()
       .single();
-    if (deptErr) return json({ error: deptErr.message }, 400);
+    if (deptErr) {
+      log("error", "department_action_failed", { action, stage: "update_department", departmentId: id, errorCode: deptErr.code, status: 400 });
+      return json({ error: deptErr.message }, 400);
+    }
 
     const { data: profile } = await adminClient
       .from("profiles")
@@ -140,7 +200,10 @@ Deno.serve(async (req: Request) => {
       if (password) updatePayload.password = password;
 
       const { error: authErr } = await adminClient.auth.admin.updateUserById(profile.id, updatePayload);
-      if (authErr) return json({ error: authErr.message }, 400);
+      if (authErr) {
+        log("error", "department_action_failed", { action, stage: "update_auth_user", departmentId: id, errorCode: authErr.code, status: 400 });
+        return json({ error: authErr.message }, 400);
+      }
 
       await adminClient
         .from("profiles")
@@ -154,6 +217,7 @@ Deno.serve(async (req: Request) => {
         user_metadata: { display_name: name },
       });
       if (authErr || !authRes?.user) {
+        log("error", "department_action_failed", { action, stage: "create_missing_auth_user", departmentId: id, errorCode: authErr?.code, status: 400 });
         return json({ error: authErr?.message || "Failed to create login account." }, 400);
       }
       await adminClient.from("profiles").insert({
@@ -164,14 +228,19 @@ Deno.serve(async (req: Request) => {
         email,
       });
     } else {
+      log("warn", "department_action_rejected", { action, departmentId: id, reason: "missing_password_for_new_login", status: 400 });
       return json({ error: "This department has no login yet — enter a password (8+ chars) to create one." }, 400);
     }
 
+    log("info", "department_action_succeeded", { action, departmentId: dept.id, code, status: 200 });
     return json({ department: dept, email });
   }
 
   if (action === "delete") {
-    if (!id) return json({ error: "Department ID is required." }, 400);
+    if (!id) {
+      log("warn", "department_action_rejected", { action, reason: "missing_id", status: 400 });
+      return json({ error: "Department ID is required." }, 400);
+    }
 
     const { count } = await adminClient
       .from("bookings")
@@ -179,6 +248,7 @@ Deno.serve(async (req: Request) => {
       .eq("department_id", id);
 
     if ((count || 0) > 0) {
+      log("warn", "department_action_rejected", { action, departmentId: id, reason: "has_bookings", bookingCount: count, status: 409 });
       return json({ error: `Cannot delete: this department has ${count} booking record(s).` }, 409);
     }
 
@@ -193,10 +263,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const { error: delErr } = await adminClient.from("departments").delete().eq("id", id);
-    if (delErr) return json({ error: delErr.message }, 400);
+    if (delErr) {
+      log("error", "department_action_failed", { action, stage: "delete_department", departmentId: id, errorCode: delErr.code, status: 400 });
+      return json({ error: delErr.message }, 400);
+    }
 
+    log("info", "department_action_succeeded", { action, departmentId: id, status: 200 });
     return json({ deleted: true, id });
   }
 
+  log("warn", "department_action_rejected", { action, reason: "unknown_action", status: 400 });
   return json({ error: `Unknown action: ${action}` }, 400);
 });
