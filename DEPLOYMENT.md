@@ -44,7 +44,17 @@ npx supabase functions deploy manage-department send-booking-email
 1. Confirm `SetupBanner` is hidden on `https://sjchall.relooptech.in/`.
 2. Hard-refresh deep routes (`/halls`, `/about`, `/login`) and confirm HTTP 200 and security headers.
 3. Add `https://sjchall.relooptech.in` (Site URL) and `https://sjchall.relooptech.in/**` (Redirect URLs) in **Supabase Dashboard → Authentication → URL Configuration**.
-4. Confirm migrations `001`–`009` and Edge Functions (`manage-department`, `send-booking-email`) are live on production Supabase.
+4. Confirm migrations `001`–`011` and Edge Functions (`manage-department`, `send-booking-email`) are live on production Supabase.
+5. Enable **Leaked Password Protection** in **Supabase Dashboard → Authentication → Password Security**.
+6. Set `ALLOWED_ORIGINS=https://sjchall.relooptech.in` and a verified custom domain `EMAIL_FROM` (Resend) in **Supabase Dashboard → Edge Functions → Secrets**.
+
+## Rollout Decision Thresholds
+
+| Metric | Advance (Green) | Hold (Yellow) | Roll Back (Red) |
+| --- | --- | --- | --- |
+| Edge Function error rate | Within 10% of baseline | 10–100% above baseline | > 2× baseline |
+| P95 latency | Within 20% of baseline | 20–50% above baseline | > 50% above baseline |
+| Client JS / console errors | No new error types | < 0.1% of sessions | > 0.1% of sessions |
 
 ## Rollback
 
